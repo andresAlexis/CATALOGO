@@ -1,0 +1,101 @@
+import { supabase } from '@/lib/supabase';
+import type { Producto, ProductoInput } from '@/types';
+
+const COLUMNAS =
+  'id_producto, id_categoria, nombre, descripcion, imagen_url, precio_especial, destacado, estado, fecha_creacion, fecha_actualizacion';
+
+/** Productos activos (lectura pública permitida por RLS). */
+export async function listarProductosActivos(): Promise<Producto[]> {
+  const { data, error } = await supabase
+    .from('productos')
+    .select(COLUMNAS)
+    .eq('estado', true)
+    .order('fecha_creacion', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}
+
+export async function listarDestacados(limite?: number): Promise<Producto[]> {
+  let q = supabase
+    .from('productos')
+    .select(COLUMNAS)
+    .eq('estado', true)
+    .eq('destacado', true)
+    .order('fecha_actualizacion', { ascending: false, nullsFirst: false })
+    .order('fecha_creacion', { ascending: false });
+  if (limite) q = q.limit(limite);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}
+
+export async function obtenerProductoActivo(id: number): Promise<Producto | null> {
+  const { data, error } = await supabase
+    .from('productos')
+    .select(COLUMNAS)
+    .eq('id_producto', id)
+    .eq('estado', true)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Producto) ?? null;
+}
+
+/* ---------- Relacionados ---------- */
+
+export async function listarRelacionados(idCategoria: number, excluir: number, limite = 4): Promise<Producto[]> {
+  const { data, error } = await supabase
+    .from('productos')
+    .select(COLUMNAS)
+    .eq('estado', true)
+    .eq('id_categoria', idCategoria)
+    .neq('id_producto', excluir)
+    .order('destacado', { ascending: false })
+    .limit(limite);
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}
+
+/* ---------- Administración (protegida por RLS + es_administrador) ---------- */
+
+export async function listarProductosAdmin(): Promise<Producto[]> {
+  const { data, error } = await supabase
+    .from('productos')
+    .select(COLUMNAS)
+    .order('fecha_creacion', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}
+
+export async function crearProducto(input: ProductoInput): Promise<Producto> {
+  const { data, error } = await supabase.from('productos').insert(input).select(COLUMNAS).single();
+  if (error) throw error;
+  return data as Producto;
+}
+
+export async function actualizarProducto(id: number, cambios: Partial<ProductoInput>): Promise<Producto> {
+  const { data, error } = await supabase
+    .from('productos')
+    .update({ ...cambios, fecha_actualizacion: new Date().toISOString() })
+    .eq('id_producto', id)
+    .select(COLUMNAS)
+    .single();
+  if (error) throw error;
+  return data as Producto;
+}
+
+export async function eliminarProducto(id: number): Promise<void> {
+  const { error, count } = await supabase
+    .from('productos')
+    .delete({ count: 'exact' })
+    .eq('id_producto', id);
+  if (error) throw error;
+  if (count === 0) throw new Error('No se eliminó el producto (sin permisos o ya no existe).');
+}
+
+export async function contarProductos(soloActivos = false): Promise<number> {
+  let q = supabase.from('productos').select('id_producto', { count: 'exact', head: true });
+  if (soloActivos) q = q.eq('estado', true);
+  const { count, error } = await q;
+  if (error) throw error;
+  return count ?? 0;
+}
