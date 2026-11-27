@@ -31,6 +31,8 @@ const FALLBACK_ANON_KEY = 'sb_publishable_yM31LKmXtoPyliH4jVR9jw_V6Jx7vgF';
 
 function escaparHtml(texto: string): string {
   return texto
+    .replace(/\s+/g, ' ')
+    .trim()
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
