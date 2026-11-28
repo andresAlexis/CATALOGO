@@ -13,11 +13,26 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Calendar, Info, MessageSquare, Package, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  Check,
+  Copy,
+  Database,
+  Info,
+  MessageSquare,
+  Package,
+  Percent,
+  RefreshCw,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { useToast } from '@/contexts/ToastContext';
 import { useAsync } from '@/hooks/useAsync';
 import { listarCategoriasAdmin } from '@/services/categorias';
 import { todasLasConsultas } from '@/services/consultas';
 import { listarProductosAdmin } from '@/services/productos';
+import { obtenerResumenVisitas, SQL_VISITAS, type VisitaDiaria } from '@/services/visitas';
 import { esCategoriaPersonalizada, formatearBsAdmin } from '@/utils/format';
 import { calcularPrecio } from '@/utils/price';
 import { Boton } from '@/components/ui/Boton';
@@ -27,7 +42,7 @@ import type { Consulta } from '@/types';
 
 type Granularidad = 'diario' | 'semanal' | 'mensual';
 
-const COLORES = ['#b8893e', '#1c1917', '#57534e', '#d6b370', '#78716c', '#a8a29e'];
+const COLORES = ['#c58b32', '#1c7c72', '#d96543', '#1c1917', '#78716c', '#a8a29e'];
 
 function claveDia(d: Date): string {
   const y = d.getFullYear();
@@ -44,9 +59,21 @@ function inicioSemanaLunes(fecha: Date): Date {
   return d;
 }
 
-function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
+function fechaDesdeIsoLocal(iso: string): Date {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function construirSerieTemporal(consultas: Consulta[], visitas: VisitaDiaria[], modo: Granularidad) {
   const ahora = new Date();
-  const puntos: { clave: string; etiqueta: string; producto: number; personalizado: number; total: number }[] = [];
+  const puntos: {
+    clave: string;
+    etiqueta: string;
+    visitantes: number;
+    producto: number;
+    personalizado: number;
+    totalConsultas: number;
+  }[] = [];
   const indice = new Map<string, number>();
 
   if (modo === 'diario') {
@@ -55,14 +82,18 @@ function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
       const clave = claveDia(d);
       const etiqueta = d.toLocaleDateString('es-BO', { day: '2-digit', month: 'short' });
       indice.set(clave, puntos.length);
-      puntos.push({ clave, etiqueta, producto: 0, personalizado: 0, total: 0 });
+      puntos.push({ clave, etiqueta, visitantes: 0, producto: 0, personalizado: 0, totalConsultas: 0 });
+    }
+    for (const v of visitas) {
+      const pos = indice.get(v.fecha.slice(0, 10));
+      if (pos !== undefined) puntos[pos].visitantes += v.visitantes;
     }
     for (const c of consultas) {
       const pos = indice.get(claveDia(new Date(c.fecha_consulta)));
       if (pos !== undefined) {
         if (c.tipo_consulta === 'personalizado') puntos[pos].personalizado += 1;
         else puntos[pos].producto += 1;
-        puntos[pos].total += 1;
+        puntos[pos].totalConsultas += 1;
       }
     }
   } else if (modo === 'semanal') {
@@ -73,14 +104,18 @@ function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
       const clave = claveDia(d);
       const etiqueta = `Sem ${d.toLocaleDateString('es-BO', { day: '2-digit', month: 'short' })}`;
       indice.set(clave, puntos.length);
-      puntos.push({ clave, etiqueta, producto: 0, personalizado: 0, total: 0 });
+      puntos.push({ clave, etiqueta, visitantes: 0, producto: 0, personalizado: 0, totalConsultas: 0 });
+    }
+    for (const v of visitas) {
+      const pos = indice.get(claveDia(inicioSemanaLunes(fechaDesdeIsoLocal(v.fecha))));
+      if (pos !== undefined) puntos[pos].visitantes += v.visitantes;
     }
     for (const c of consultas) {
       const pos = indice.get(claveDia(inicioSemanaLunes(new Date(c.fecha_consulta))));
       if (pos !== undefined) {
         if (c.tipo_consulta === 'personalizado') puntos[pos].personalizado += 1;
         else puntos[pos].producto += 1;
-        puntos[pos].total += 1;
+        puntos[pos].totalConsultas += 1;
       }
     }
   } else {
@@ -89,7 +124,11 @@ function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
       const clave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const etiqueta = d.toLocaleDateString('es-BO', { month: 'short', year: '2-digit' });
       indice.set(clave, puntos.length);
-      puntos.push({ clave, etiqueta, producto: 0, personalizado: 0, total: 0 });
+      puntos.push({ clave, etiqueta, visitantes: 0, producto: 0, personalizado: 0, totalConsultas: 0 });
+    }
+    for (const v of visitas) {
+      const pos = indice.get(v.fecha.slice(0, 7));
+      if (pos !== undefined) puntos[pos].visitantes += v.visitantes;
     }
     for (const c of consultas) {
       const f = new Date(c.fecha_consulta);
@@ -98,7 +137,7 @@ function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
       if (pos !== undefined) {
         if (c.tipo_consulta === 'personalizado') puntos[pos].personalizado += 1;
         else puntos[pos].producto += 1;
-        puntos[pos].total += 1;
+        puntos[pos].totalConsultas += 1;
       }
     }
   }
@@ -108,19 +147,22 @@ function construirSerieTemporal(consultas: Consulta[], modo: Granularidad) {
 
 export default function EstadisticasAdminPage() {
   const [granularidad, setGranularidad] = useState<Granularidad>('diario');
+  const { mostrar } = useToast();
+  const [copiadoSql, setCopiadoSql] = useState(false);
 
   const q = useAsync(async () => {
-    const [consultas, productos, categorias] = await Promise.all([
+    const [consultas, productos, categorias, visitas] = await Promise.all([
       todasLasConsultas(),
       listarProductosAdmin(),
       listarCategoriasAdmin(),
+      obtenerResumenVisitas(),
     ]);
-    return { consultas, productos, categorias };
+    return { consultas, productos, categorias, visitas };
   }, []);
 
   const analisis = useMemo(() => {
     if (!q.datos) return null;
-    const { consultas, productos, categorias } = q.datos;
+    const { consultas, productos, categorias, visitas } = q.datos;
     const mapaProd = new Map(productos.map((p) => [p.id_producto, p]));
     const mapaCat = new Map(categorias.map((c) => [c.id_categoria, c]));
 
@@ -180,6 +222,11 @@ export default function EstadisticasAdminPage() {
       .map(([nombre, valor]) => ({ nombre, valor }))
       .sort((a, b) => b.valor - a.valor);
 
+    const tasaMes =
+      visitas.mesVisitantes > 0
+        ? `${Math.min(100, Math.round((esteMes / visitas.mesVisitantes) * 100))}%`
+        : '—';
+
     return {
       total: consultas.length,
       deProducto,
@@ -189,13 +236,25 @@ export default function EstadisticasAdminPage() {
       esteMes,
       rankingProductos,
       serieCategorias,
+      visitas,
+      tasaMes,
     };
   }, [q.datos]);
 
   const serieTemporal = useMemo(
-    () => (q.datos ? construirSerieTemporal(q.datos.consultas, granularidad) : []),
+    () =>
+      q.datos
+        ? construirSerieTemporal(q.datos.consultas, q.datos.visitas.historial, granularidad)
+        : [],
     [q.datos, granularidad],
   );
+
+  async function copiarSql() {
+    await navigator.clipboard.writeText(SQL_VISITAS);
+    setCopiadoSql(true);
+    mostrar('SQL copiado al portapapeles.', 'exito');
+    setTimeout(() => setCopiadoSql(false), 2500);
+  }
 
   if (q.cargando) return <Cargando texto="Calculando estadísticas reales…" className="min-h-[60vh]" />;
   if (q.error || !analisis) {
@@ -205,8 +264,8 @@ export default function EstadisticasAdminPage() {
   return (
     <div>
       <EncabezadoAdmin
-        titulo="Estadísticas de consultas"
-        texto="Métricas reales calculadas a partir de la tabla «consultas»."
+        titulo="Visitas y estadísticas"
+        texto="Cuántas personas entraron a tu página por día, semana y mes, y qué cuadros generan más interés."
         acciones={
           <Boton variante="secundario" tamano="sm" icono={<RefreshCw className="size-4" />} onClick={q.recargar}>
             Actualizar datos
@@ -214,110 +273,181 @@ export default function EstadisticasAdminPage() {
         }
       />
 
-      {/* Nota metodológica transparente */}
-      <div className="mb-6 flex items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-xs text-stone-600">
-        <Info className="mt-0.5 size-4 shrink-0 text-oro-oscuro" />
-        <p>
-          <strong>Alcance de los datos:</strong> cada registro representa una intención de consulta iniciada hacia WhatsApp (de un
-          producto del catálogo o de una solicitud personalizada), <strong>no una venta concretada ni un cobro realizado</strong>, dado que
-          el cierre comercial ocurre directamente en WhatsApp sin pasarela de pagos.
-        </p>
-      </div>
+      {/* BLOQUE 1: VISITAS DE PERSONAS A LA PÁGINA */}
+      {analisis.visitas.instalado ? (
+        <div className="mb-6">
+          <h2 className="mb-3 font-display text-base font-semibold text-tinta sm:text-lg">
+            1. Personas que entraron a tu tienda
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <TarjetaKpi
+              titulo="Personas hoy"
+              valor={analisis.visitas.hoyVisitantes}
+              detalle={`${analisis.visitas.hoyVistas} aperturas hoy`}
+              icono={Users}
+              color="verde"
+            />
+            <TarjetaKpi
+              titulo="Esta semana"
+              valor={analisis.visitas.semanaVisitantes}
+              detalle="Desde el lunes"
+              icono={Calendar}
+              color="azul"
+            />
+            <TarjetaKpi
+              titulo="Este mes"
+              valor={analisis.visitas.mesVisitantes}
+              detalle="Visitantes del mes"
+              icono={Calendar}
+              color="oro"
+            />
+            <TarjetaKpi
+              titulo="Total histórico"
+              valor={analisis.visitas.totalVisitantes}
+              detalle={`${analisis.visitas.totalVistas} sesiones`}
+              icono={Users}
+              color="gris"
+            />
+            <TarjetaKpi
+              titulo="Interés del mes"
+              valor={analisis.tasaMes}
+              detalle="Consultas / visitantes"
+              icono={Percent}
+              color="violeta"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <Database className="mt-0.5 size-5 shrink-0 text-amber-700" />
+            <p className="text-amber-950">
+              Para activar el conteo diario y mensual de personas, copia el SQL y ejecútalo una sola vez en{' '}
+              <strong>Supabase → SQL Editor → Run</strong>.
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Boton
+              variante="oro"
+              tamano="sm"
+              icono={copiadoSql ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              onClick={() => void copiarSql()}
+            >
+              {copiadoSql ? 'Copiado' : 'Copiar SQL'}
+            </Boton>
+            <Boton variante="secundario" tamano="sm" onClick={q.recargar}>
+              Reintentar
+            </Boton>
+          </div>
+        </div>
+      )}
 
-      {/* KPIs de totales y periodos */}
+      {/* BLOQUE 2: CONSULTAS DE WHATSAPP */}
+      <h2 className="mb-3 font-display text-base font-semibold text-tinta sm:text-lg">
+        2. Consultas iniciadas hacia WhatsApp
+      </h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <TarjetaKpi titulo="Consultas totales" valor={analisis.total} icono={BarChart3} color="gris" />
         <TarjetaKpi titulo="Por productos" valor={analisis.deProducto} icono={Package} color="azul" />
         <TarjetaKpi titulo="Personalizadas" valor={analisis.personalizadas} icono={Sparkles} color="oro" />
-        <TarjetaKpi titulo="Hoy (diarias)" valor={analisis.hoy} icono={Calendar} color="verde" />
+        <TarjetaKpi titulo="Consultas hoy" valor={analisis.hoy} icono={Calendar} color="verde" />
         <TarjetaKpi titulo="Esta semana" valor={analisis.estaSemana} icono={Calendar} color="violeta" />
         <TarjetaKpi titulo="Este mes" valor={analisis.esteMes} icono={MessageSquare} color="oro" />
       </div>
 
+      {/* Nota metodológica transparente */}
+      <div className="mt-5 flex items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-xs text-stone-600">
+        <Info className="mt-0.5 size-4 shrink-0 text-oro-oscuro" />
+        <p>
+          <strong>Cómo leer estos números:</strong> «Personas» mide cuántos dispositivos reales abrieron el catálogo público (sin contar
+          tus sesiones de administrador ni recargas repetidas). «Consultas» mide cuántos botones hacia WhatsApp se pulsaron.
+        </p>
+      </div>
+
+      {/* GRÁFICA PRINCIPAL: EVOLUCIÓN DIARIA / SEMANAL / MENSUAL DE PERSONAS Y CONSULTAS */}
+      <section className="tarjeta mt-6 p-5 sm:p-6">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-lg font-semibold">
+              Personas que entraron vs. Consultas
+            </h2>
+            <p className="text-xs text-stone-500">
+              {granularidad === 'diario' && 'Evolución día por día (últimos 14 días)'}
+              {granularidad === 'semanal' && 'Evolución por semana (últimas 12 semanas)'}
+              {granularidad === 'mensual' && 'Evolución mes a mes (últimos 12 meses)'}
+            </p>
+          </div>
+          <div className="inline-flex rounded-full bg-stone-100 p-1 text-xs font-semibold">
+            {(
+              [
+                ['diario', 'Por día'],
+                ['semanal', 'Por semana'],
+                ['mensual', 'Por mes'],
+              ] as [Granularidad, string][]
+            ).map(([clave, texto]) => (
+              <button
+                key={clave}
+                type="button"
+                onClick={() => setGranularidad(clave)}
+                className={`rounded-full px-3.5 py-1.5 transition ${
+                  granularidad === clave ? 'bg-tinta text-white shadow-sm' : 'text-stone-600 hover:text-tinta'
+                }`}
+              >
+                {texto}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={serieTemporal} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+              <defs>
+                <linearGradient id="colorVisitas" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#1c7c72" stopOpacity={0.32} />
+                  <stop offset="95%" stopColor="#1c7c72" stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="colorConsultas" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#c58b32" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#c58b32" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+              <XAxis dataKey="etiqueta" tick={{ fontSize: 12, fill: '#78716c' }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#78716c' }} />
+              <Tooltip contentStyle={{ borderRadius: '12px', borderColor: '#e7e5e4', fontSize: '13px' }} />
+              <Area
+                type="monotone"
+                dataKey="visitantes"
+                name="Personas que entraron"
+                stroke="#1c7c72"
+                strokeWidth={2.5}
+                fillOpacity={1}
+                fill="url(#colorVisitas)"
+              />
+              <Area
+                type="monotone"
+                dataKey="totalConsultas"
+                name="Consultas WhatsApp"
+                stroke="#c58b32"
+                strokeWidth={2}
+                fillOpacity={1}
+                fill="url(#colorConsultas)"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
       {analisis.total === 0 ? (
         <div className="tarjeta mt-6">
           <EstadoVacio
-            titulo="Aún no hay consultas para graficar"
-            texto="En cuanto los visitantes consulten productos o envíen solicitudes personalizadas, los gráficos se poblarán automáticamente."
+            titulo="Aún no hay consultas de productos para desglosar"
+            texto="En cuanto los visitantes consulten productos o envíen solicitudes personalizadas, verás aquí el ranking de cuadros más pedidos."
           />
         </div>
       ) : (
         <>
-          {/* Serie temporal diaria / semanal / mensual */}
-          <section className="tarjeta mt-6 p-5 sm:p-6">
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-display text-lg font-semibold">Evolución de consultas</h2>
-                <p className="text-xs text-stone-500">
-                  {granularidad === 'diario' && 'Últimos 14 días'}
-                  {granularidad === 'semanal' && 'Últimas 12 semanas (inicio lunes)'}
-                  {granularidad === 'mensual' && 'Últimos 12 meses'}
-                </p>
-              </div>
-              <div className="inline-flex rounded-full bg-stone-100 p-1 text-xs font-semibold">
-                {(
-                  [
-                    ['diario', 'Diarias'],
-                    ['semanal', 'Semanales'],
-                    ['mensual', 'Mensuales'],
-                  ] as [Granularidad, string][]
-                ).map(([clave, texto]) => (
-                  <button
-                    key={clave}
-                    type="button"
-                    onClick={() => setGranularidad(clave)}
-                    className={`rounded-full px-3.5 py-1.5 transition ${
-                      granularidad === clave ? 'bg-tinta text-white shadow-sm' : 'text-stone-600 hover:text-tinta'
-                    }`}
-                  >
-                    {texto}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={serieTemporal} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorProd" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#1c1917" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#1c1917" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorPers" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#b8893e" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#b8893e" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
-                  <XAxis dataKey="etiqueta" tick={{ fontSize: 12, fill: '#78716c' }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#78716c' }} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '12px', borderColor: '#e7e5e4', fontSize: '13px' }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="producto"
-                    name="Productos"
-                    stroke="#1c1917"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#colorProd)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="personalizado"
-                    name="Personalizados"
-                    stroke="#b8893e"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#colorPers)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             {/* Consultas por categoría */}
             <section className="tarjeta p-5 sm:p-6">
@@ -392,7 +522,7 @@ export default function EstadisticasAdminPage() {
                         tick={{ fontSize: 12, fill: '#44403c' }}
                       />
                       <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '13px' }} />
-                      <Bar dataKey="consultas" name="Consultas" fill="#b8893e" radius={[0, 8, 8, 0]} />
+                      <Bar dataKey="consultas" name="Consultas" fill="#c58b32" radius={[0, 8, 8, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

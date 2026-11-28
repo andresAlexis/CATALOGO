@@ -3,16 +3,25 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Encabezado } from '@/components/public/Encabezado';
 import { PiePagina } from '@/components/public/PiePagina';
 import { IconoWhatsApp } from '@/components/ui/IconoWhatsApp';
+import { useAuth } from '@/contexts/AuthContext';
 import { useConfig } from '@/contexts/ConfigContext';
+import { registrarEntradaSitio } from '@/services/visitas';
 import { construirEnlaceWhatsApp, mensajeContacto, whatsappConfigurado } from '@/utils/whatsapp';
 
 export function PublicLayout() {
   const { pathname } = useLocation();
   const { config } = useConfig();
+  const { inicializando, estadoAdmin } = useAuth();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [pathname]);
+
+  // Registra silenciosamente la visita de clientes reales (excluye al administrador con sesión activa)
+  useEffect(() => {
+    if (inicializando || estadoAdmin === 'si') return;
+    void registrarEntradaSitio();
+  }, [inicializando, estadoAdmin]);
 
   return (
     <div className="flex min-h-dvh flex-col">

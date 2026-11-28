@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BarChart3,
+  Calendar,
+  Check,
   CheckCircle2,
+  Copy,
+  Database,
   FolderTree,
   MessageSquare,
   Package,
@@ -10,12 +15,15 @@ import {
   RefreshCw,
   Sparkles,
   TrendingUp,
+  Users,
 } from 'lucide-react';
+import { useToast } from '@/contexts/ToastContext';
 import { useAsync } from '@/hooks/useAsync';
 import { contarCategorias, listarCategoriasAdmin } from '@/services/categorias';
 import { consultasRecientes, contarConsultas, todasLasConsultas } from '@/services/consultas';
 import { contarProductos, listarProductosAdmin } from '@/services/productos';
 import { contarSolicitudes } from '@/services/solicitudes';
+import { obtenerResumenVisitas, SQL_VISITAS } from '@/services/visitas';
 import { formatearBsAdmin, formatearFecha } from '@/utils/format';
 import { calcularPrecio } from '@/utils/price';
 import { Boton, clasesBoton } from '@/components/ui/Boton';
@@ -35,6 +43,7 @@ async function cargarResumen() {
     todas,
     productos,
     categorias,
+    visitas,
   ] = await Promise.all([
     contarProductos(false),
     contarProductos(true),
@@ -45,6 +54,7 @@ async function cargarResumen() {
     todasLasConsultas(),
     listarProductosAdmin(),
     listarCategoriasAdmin(),
+    obtenerResumenVisitas(),
   ]);
 
   const mapaProd = new Map(productos.map((p) => [p.id_producto, p]));
@@ -81,11 +91,15 @@ async function cargarResumen() {
     recientes,
     masConsultados,
     mapaProd,
+    visitas,
   };
 }
 
 export default function DashboardPage() {
   const q = useAsync(cargarResumen, []);
+  const { mostrar } = useToast();
+  const [copiadoSql, setCopiadoSql] = useState(false);
+  const [verSql, setVerSql] = useState(false);
 
   if (q.cargando) return <Cargando texto="Cargando indicadores del negocio…" className="min-h-[60vh]" />;
   if (q.error || !q.datos) {
@@ -95,11 +109,18 @@ export default function DashboardPage() {
   const d = q.datos;
   const inactivos = Math.max(0, d.totalProductos - d.productosActivos);
 
+  async function copiarSql() {
+    await navigator.clipboard.writeText(SQL_VISITAS);
+    setCopiadoSql(true);
+    mostrar('SQL copiado al portapapeles.', 'exito');
+    setTimeout(() => setCopiadoSql(false), 2500);
+  }
+
   return (
     <div>
       <EncabezadoAdmin
         titulo="Dashboard"
-        texto="Resumen en tiempo real conectado directamente a Supabase. Las consultas reflejan intención de contacto por WhatsApp, no ventas concretadas."
+        texto="Resumen en tiempo real conectado directamente a Supabase."
         acciones={
           <>
             <Boton variante="secundario" tamano="sm" icono={<RefreshCw className="size-4" />} onClick={q.recargar}>
@@ -115,7 +136,106 @@ export default function DashboardPage() {
         }
       />
 
-      {/* Indicadores principales */}
+      {/* BLOQUE DE PERSONAS QUE ENTRARON A LA PÁGINA */}
+      <section className="mb-6 rounded-2xl border border-esmeralda/25 bg-gradient-to-br from-esmeralda-claro/55 via-white to-ambar-claro/35 p-4 shadow-2xs sm:p-5">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="grid size-8 place-items-center rounded-xl bg-esmeralda text-white">
+              <Users className="size-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold text-tinta sm:text-lg">
+                Personas que entraron a la página
+              </h2>
+              <p className="text-xs text-stone-500">
+                Visitantes reales en tienda pública (no cuenta tus ingresos como administrador).
+              </p>
+            </div>
+          </div>
+
+          {d.visitas.instalado && (
+            <Link
+              to="/admin/estadisticas"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-esmeralda-oscuro hover:underline"
+            >
+              Ver gráfica por día y mes <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+        </div>
+
+        {d.visitas.instalado ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-stone-500">Hoy</p>
+              <p className="mt-1 font-display text-2xl font-bold text-tinta sm:text-3xl">
+                {d.visitas.hoyVisitantes}
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-700">
+                {d.visitas.hoyVistas} {d.visitas.hoyVistas === 1 ? 'apertura hoy' : 'aperturas hoy'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-stone-500">Esta semana</p>
+              <p className="mt-1 font-display text-2xl font-bold text-tinta sm:text-3xl">
+                {d.visitas.semanaVisitantes}
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone-400">Desde el lunes</p>
+            </div>
+
+            <div className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-stone-500">Este mes</p>
+              <p className="mt-1 font-display text-2xl font-bold text-tinta sm:text-3xl">
+                {d.visitas.mesVisitantes}
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone-400">Mes en curso</p>
+            </div>
+
+            <div className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-stone-500">Total histórico</p>
+              <p className="mt-1 font-display text-2xl font-bold text-tinta sm:text-3xl">
+                {d.visitas.totalVisitantes}
+              </p>
+              <p className="mt-0.5 text-[11px] text-stone-400">{d.visitas.totalVistas} sesiones totales</p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-white/95 p-4 text-sm">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-2.5">
+                <Database className="mt-0.5 size-4 shrink-0 text-oro-oscuro" />
+                <p className="text-xs leading-relaxed text-stone-600 sm:text-sm">
+                  <strong>Falta 1 paso único en Supabase:</strong> copia el SQL y ejecútalo en{' '}
+                  <strong>Supabase → SQL Editor → Run</strong> para activar la tabla <code>visitas_diarias</code>.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Boton
+                  variante="oro"
+                  tamano="sm"
+                  icono={copiadoSql ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  onClick={() => void copiarSql()}
+                >
+                  {copiadoSql ? 'SQL copiado' : 'Copiar SQL'}
+                </Boton>
+                <Boton variante="secundario" tamano="sm" onClick={() => setVerSql((v) => !v)}>
+                  {verSql ? 'Ocultar SQL' : 'Ver SQL'}
+                </Boton>
+                <Boton variante="secundario" tamano="sm" icono={<Calendar className="size-3.5" />} onClick={q.recargar}>
+                  Ya lo ejecuté
+                </Boton>
+              </div>
+            </div>
+            {verSql && (
+              <pre className="mt-3 max-h-60 overflow-auto rounded-xl bg-tinta p-3.5 text-xs text-stone-200">
+                {SQL_VISITAS}
+              </pre>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Indicadores principales del catálogo */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <TarjetaKpi
           titulo="Total de productos"
