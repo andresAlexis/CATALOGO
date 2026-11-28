@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface Props {
@@ -43,8 +44,8 @@ export function Modal({ abierto, onCerrar, titulo, children, pie, ancho = 'md' }
 
   if (!abierto) return null;
 
-  return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-stone-950/50 backdrop-blur-sm" onClick={onCerrar} aria-hidden />
       <div
         ref={ref}
@@ -68,6 +69,7 @@ export function Modal({ abierto, onCerrar, titulo, children, pie, ancho = 'md' }
         <div className="overflow-y-auto px-5 py-5">{children}</div>
         {pie && <div className="flex flex-wrap justify-end gap-2 border-t border-stone-200 px-5 py-4">{pie}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Award, Maximize2, Tag, X } from 'lucide-react';
 import { useCatalogo } from '@/contexts/CatalogoContext';
@@ -25,6 +26,20 @@ export default function ProductoPage() {
   const { categorias, cargando: cargandoCat } = useCatalogo();
   const { consultar, enviandoId } = useConsultaProducto();
   const [ampliada, setAmpliada] = useState(false);
+
+  useEffect(() => {
+    if (!ampliada) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAmpliada(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ampliada]);
 
   const productoQ = useAsync(() => (valido ? obtenerProductoActivo(idNum) : Promise.resolve(null)), [idNum]);
   const base = productoQ.datos;
@@ -204,31 +219,37 @@ export default function ProductoPage() {
         </section>
       )}
 
-      {/* Visor a pantalla completa */}
-      {ampliada && producto.imagen_url && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={producto.nombre}
-          onClick={() => setAmpliada(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 backdrop-blur-xs"
-        >
-          <button
-            type="button"
+      {/* Visor a pantalla completa montado en document.body para cubrir toda la ventana */}
+      {ampliada &&
+        producto.imagen_url &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={producto.nombre}
             onClick={() => setAmpliada(false)}
-            aria-label="Cerrar vista ampliada"
-            className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            className="fixed inset-0 z-[120] flex h-dvh w-screen flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
           >
-            <X className="size-5" />
-          </button>
-          <img
-            src={producto.imagen_url}
-            alt={producto.nombre}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[88vh] max-w-full rounded-lg object-contain shadow-2xl"
-          />
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => setAmpliada(false)}
+              aria-label="Cerrar vista ampliada"
+              className="fixed right-4 top-4 z-[130] inline-flex h-10 items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white backdrop-blur hover:bg-white/25 active:scale-95"
+            >
+              <X className="size-4" /> Cerrar
+            </button>
+            <img
+              src={producto.imagen_url}
+              alt={producto.nombre}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[82dvh] max-w-[94vw] rounded-xl object-contain shadow-2xl"
+            />
+            <p className="mt-3 max-w-md truncate text-center text-xs font-medium text-stone-300">
+              {producto.nombre} · {formatearBs(producto.precio_final)}
+            </p>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
