@@ -1,5 +1,14 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, ChevronDown, ClipboardList, RotateCcw, Send } from 'lucide-react';
+import {
+  CheckCircle2,
+  ClipboardList,
+  Layers,
+  Lightbulb,
+  Plus,
+  RotateCcw,
+  Send,
+  Sparkles,
+} from 'lucide-react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useTituloPagina } from '@/hooks/useTituloPagina';
@@ -27,6 +36,44 @@ const VACIO: NuevaSolicitud = {
   descripcion: '',
 };
 
+const IDEAS_RAPIDAS = [
+  { etiqueta: 'Regalo de pareja / aniversario', texto: 'Es para un regalo de pareja/aniversario, con fotos y nombres.' },
+  { etiqueta: 'Profesión / graduación', texto: 'Quisiera temática de profesión o graduación personalizada.' },
+  { etiqueta: 'Mascota', texto: 'Me gustaría un cuadro homenaje/retrato de mi mascota.' },
+  { etiqueta: 'Familiar', texto: 'Quiero un recuerdo familiar especial con dedicatoria.' },
+  { etiqueta: 'Anime / Autos / Música', texto: 'Busco un diseño temático (anime, autos o artista favorito).' },
+];
+
+const TIPOS_OPCIONES: {
+  valor: TipoCuadro;
+  titulo: string;
+  subtitulo: string;
+  acentoActivo: string;
+  Icono: typeof Layers;
+}[] = [
+  {
+    valor: '2D',
+    titulo: '2D',
+    subtitulo: 'Plano con vidrio',
+    acentoActivo: 'border-esmeralda bg-esmeralda-claro/65 text-esmeralda-oscuro ring-2 ring-esmeralda/20',
+    Icono: Layers,
+  },
+  {
+    valor: '3D',
+    titulo: '3D',
+    subtitulo: 'Relieve + LED',
+    acentoActivo: 'border-ambar bg-ambar-claro/75 text-oro-oscuro ring-2 ring-ambar/25',
+    Icono: Lightbulb,
+  },
+  {
+    valor: 'OTRO',
+    titulo: 'Otro',
+    subtitulo: 'Por definir',
+    acentoActivo: 'border-coral bg-coral-claro/70 text-coral-oscuro ring-2 ring-coral/20',
+    Icono: Sparkles,
+  },
+];
+
 const MAX_DESCRIPCION = 1000;
 type Paso = 'inactivo' | 'imagen' | 'registro' | 'whatsapp';
 
@@ -35,7 +82,6 @@ export default function PersonalizadosPage() {
   const { config } = useConfig();
   const { mostrar } = useToast();
 
-  const [mostrarSistema, setMostrarSistema] = useState(false);
   const [tipoCuadro, setTipoCuadro] = useState<TipoCuadro>('2D');
   const [descripcion, setDescripcion] = useState('');
   const [imagen, setImagen] = useState<File | null>(null);
@@ -45,7 +91,6 @@ export default function PersonalizadosPage() {
   const [exito, setExito] = useState<{ id: number | null; url: string | null } | null>(null);
 
   const enviando = useRef(false);
-  const formRef = useRef<HTMLDivElement>(null);
   const waListo = whatsappConfigurado(config.whatsapp);
 
   const enlaceDirectoWhatsApp = waListo
@@ -55,12 +100,14 @@ export default function PersonalizadosPage() {
       )
     : null;
 
-  function abrirFormularioSistema() {
-    setMostrarSistema(true);
-    setExito(null);
-    setTimeout(() => {
-      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+  function agregarIdeaRapida(frase: string) {
+    setErrorDesc(null);
+    setDescripcion((prev) => {
+      const limpio = prev.trim();
+      if (limpio.includes(frase)) return prev;
+      const combinado = limpio ? `${limpio} ${frase}` : frase;
+      return combinado.slice(0, MAX_DESCRIPCION);
+    });
   }
 
   async function enviar(ev: FormEvent) {
@@ -143,34 +190,58 @@ export default function PersonalizadosPage() {
 
   return (
     <>
-      {/* Encabezado */}
-      <section className="relative overflow-hidden bg-tinta text-white">
-        <div className="pointer-events-none absolute -right-28 -top-28 size-80 rounded-full bg-oro/25 blur-3xl" />
+      {/* Encabezado artístico multicolor */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-tinta via-[#2b1d17] to-[#172826] text-white">
+        <div className="pointer-events-none absolute -right-24 -top-24 size-80 animate-flotar rounded-full bg-coral/30 blur-3xl" />
+        <div
+          className="pointer-events-none absolute -bottom-24 left-10 size-72 animate-flotar rounded-full bg-ambar/25 blur-3xl"
+          style={{ animationDelay: '-4s' }}
+        />
+
         <div className="contenedor relative py-9 sm:py-14">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-oro-claro sm:text-xs">
-            Diseño a tu medida
-          </p>
+          <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-oro-claro ring-1 ring-white/15 backdrop-blur sm:text-xs">
+            <Sparkles className="size-3.5 text-coral" /> Diseño a tu medida
+          </span>
           <h1 className="max-w-2xl text-2xl font-semibold leading-snug sm:text-5xl">
             ¿Cómo prefieres pedir tu cuadro personalizado?
           </h1>
-          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-stone-300 sm:mt-4 sm:text-base">
-            Si buscas un diseño que no se encuentra en el catálogo, elige la forma que te resulte más cómoda: hablar directo por
-            WhatsApp o dejar tu solicitud con foto de referencia aquí en el sistema.
+          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-stone-200/90 sm:mt-4 sm:text-base">
+            Si buscas un diseño que no se encuentra en el catálogo, puedes escribirnos directo por WhatsApp o llenar aquí mismo tu
+            solicitud con imagen de referencia.
           </p>
+
+          {/* Mini ruta visual de 3 pasos */}
+          <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-stone-200 sm:mt-8 sm:gap-3">
+            {[
+              { n: '1', t: 'Cuéntanos tu idea', c: 'bg-coral text-white' },
+              { n: '2', t: 'Coordinamos detalles', c: 'bg-ambar text-tinta' },
+              { n: '3', t: 'Creamos tu cuadro', c: 'bg-esmeralda text-white' },
+            ].map((p) => (
+              <span
+                key={p.n}
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur"
+              >
+                <span className={`grid size-5 place-items-center rounded-full text-[11px] font-bold ${p.c}`}>
+                  {p.n}
+                </span>
+                <span className="font-medium">{p.t}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Selector de las 2 modalidades: Directo por WhatsApp vs Por el sistema */}
+      {/* Bloque 1 (WhatsApp directo) + Bloque 2 (Formulario integrado directamente) */}
       <section className="contenedor py-7 sm:py-12">
-        <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2 sm:gap-6">
+        <div className="mx-auto grid max-w-5xl items-start gap-5 lg:grid-cols-[0.88fr_1.12fr] lg:gap-7">
           {/* OPCIÓN 1: Directo por WhatsApp */}
-          <div className="tarjeta flex flex-col justify-between border-emerald-200/80 bg-gradient-to-b from-white to-emerald-50/35 p-5 shadow-sm sm:p-7">
+          <div className="group tarjeta relative flex flex-col justify-between overflow-hidden border-emerald-200/90 bg-gradient-to-br from-white via-emerald-50/35 to-esmeralda-claro/40 p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-marco sm:p-7 lg:sticky lg:top-24">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="grid size-12 place-items-center rounded-2xl bg-whatsapp text-white shadow-sm shadow-whatsapp/30">
+                <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-whatsapp to-emerald-600 text-white shadow-sm shadow-whatsapp/30 transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
                   <IconoWhatsApp className="size-6" />
                 </span>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold text-emerald-800">
                   Rápido y directo
                 </span>
               </div>
@@ -193,7 +264,7 @@ export default function PersonalizadosPage() {
                   className={clasesBoton(
                     'whatsapp',
                     'lg',
-                    'boton-destello w-full shadow-md shadow-whatsapp/25 active:scale-[0.985]',
+                    'boton-destello w-full shadow-md shadow-whatsapp/25 hover:-translate-y-0.5',
                   )}
                 >
                   <IconoWhatsApp className="size-5" /> Hablar por WhatsApp
@@ -204,53 +275,37 @@ export default function PersonalizadosPage() {
             </div>
           </div>
 
-          {/* OPCIÓN 2: Por el sistema */}
+          {/* OPCIÓN 2: Formulario directo integrado en la tarjeta */}
           <div
-            className={`tarjeta flex flex-col justify-between p-5 transition sm:p-7 ${
-              mostrarSistema ? 'ring-2 ring-oro bg-lienzo/60' : 'hover:border-oro/50'
-            }`}
+            id="formulario"
+            className="tarjeta relative overflow-hidden border-oro/30 bg-gradient-to-br from-white via-lienzo/65 to-coral-claro/20 p-5 shadow-marco sm:p-8"
           >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="grid size-12 place-items-center rounded-2xl bg-lienzo-2 text-oro-oscuro">
-                  <ClipboardList className="size-6" />
-                </span>
-                <span className="rounded-full bg-lienzo-2 px-2.5 py-0.5 text-[11px] font-semibold text-oro-oscuro">
-                  Con foto de guía
-                </span>
-              </div>
-
-              <h2 className="mt-4 text-xl font-semibold text-tinta sm:text-2xl">
-                Pedir mediante el sistema
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                Deja registrada tu idea y sube una imagen de referencia en un formulario breve para que revisemos tu pedido y
-                continuemos por WhatsApp.
-              </p>
+            <div className="flex items-center justify-between gap-2">
+              <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-oro via-ambar to-coral text-white shadow-sm shadow-oro/25">
+                <ClipboardList className="size-6" />
+              </span>
+              <span className="rounded-full bg-coral-claro px-3 py-1 text-[11px] font-semibold text-coral-oscuro">
+                Con foto de guía
+              </span>
             </div>
 
-            <div className="mt-6">
-              <Boton
-                variante={mostrarSistema ? 'oro' : 'primario'}
-                tamano="lg"
-                className="w-full active:scale-[0.985]"
-                icono={<ChevronDown className={`size-4 transition duration-300 ${mostrarSistema ? 'rotate-180' : ''}`} />}
-                onClick={() => (mostrarSistema ? setMostrarSistema(false) : abrirFormularioSistema())}
-              >
-                {mostrarSistema ? 'Ocultar formulario' : 'Usar el sistema'}
-              </Boton>
-            </div>
-          </div>
-        </div>
+            <h2 className="mt-4 text-xl font-semibold text-tinta sm:text-2xl">
+              Cuéntanos tu idea aquí
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+              Elige el tipo de cuadro, escríbenos cómo lo imaginas y sube una foto de muestra si deseas.
+            </p>
 
-        {/* Formulario simplificado del sistema (sin Dimensiones, Colores ni Texto extra) */}
-        {mostrarSistema && (
-          <div ref={formRef} id="formulario" className="mx-auto mt-6 max-w-2xl scroll-mt-24 animate-aparecer sm:mt-8">
+            <div className="my-5 h-px bg-gradient-to-r from-oro/35 via-stone-200 to-transparent" />
+
             {exito ? (
-              <div className="tarjeta p-6 text-center sm:p-10" role="status">
-                <CheckCircle2 className="mx-auto size-12 text-emerald-500" />
-                <h2 className="mt-3 text-2xl font-semibold sm:text-3xl">Solicitud registrada</h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
+              <div
+                className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white p-6 text-center sm:p-8"
+                role="status"
+              >
+                <CheckCircle2 className="mx-auto size-12 animate-latido text-emerald-500" />
+                <h3 className="mt-3 text-xl font-semibold sm:text-2xl">Solicitud registrada</h3>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600">
                   {exito.id ? (
                     <>Tu solicitud <strong>N.º {exito.id}</strong> quedó guardada. </>
                   ) : (
@@ -262,7 +317,7 @@ export default function PersonalizadosPage() {
                     </>
                   )}
                 </p>
-                <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
                   {exito.url && (
                     <a href={exito.url} target="_blank" rel="noopener noreferrer" className={clasesBoton('whatsapp', 'lg')}>
                       <IconoWhatsApp /> Abrir WhatsApp nuevamente
@@ -274,36 +329,35 @@ export default function PersonalizadosPage() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={enviar} noValidate className="tarjeta p-5 sm:p-8">
-                <h3 className="text-xl font-semibold sm:text-2xl">Cuéntanos tu idea</h3>
-                <p className="mt-1 text-xs text-stone-500 sm:text-sm">
-                  Solo necesitamos saber el tipo de cuadro, tu idea y, si deseas, una foto de referencia.
-                </p>
-
-                <fieldset className="mt-5" disabled={ocupado}>
+              <form onSubmit={enviar} noValidate>
+                <fieldset disabled={ocupado}>
                   <legend className="etiqueta">Tipo de cuadro</legend>
                   <div className="grid grid-cols-3 gap-2.5">
-                    {(['2D', '3D', 'OTRO'] as TipoCuadro[]).map((t) => (
-                      <label
-                        key={t}
-                        className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-2xl border-2 px-3 py-3 text-center transition ${
-                          tipoCuadro === t ? 'border-oro bg-oro-claro/25' : 'border-stone-200 hover:border-stone-300'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="tipo"
-                          value={t}
-                          checked={tipoCuadro === t}
-                          onChange={() => setTipoCuadro(t)}
-                          className="sr-only"
-                        />
-                        <span className="font-display text-lg font-semibold">{t === 'OTRO' ? 'Otro' : t}</span>
-                        <span className="text-[11px] text-stone-500">
-                          {t === '2D' ? 'Plano' : t === '3D' ? 'Con relieve' : 'Por definir'}
-                        </span>
-                      </label>
-                    ))}
+                    {TIPOS_OPCIONES.map(({ valor, titulo, subtitulo, acentoActivo, Icono }) => {
+                      const activo = tipoCuadro === valor;
+                      return (
+                        <label
+                          key={valor}
+                          className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 px-3 py-3 text-center transition-all duration-200 active:scale-95 ${
+                            activo
+                              ? acentoActivo
+                              : 'border-stone-200 bg-white text-tinta hover:border-stone-300 hover:bg-stone-50'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="tipo"
+                            value={valor}
+                            checked={activo}
+                            onChange={() => setTipoCuadro(valor)}
+                            className="sr-only"
+                          />
+                          <Icono className={`size-5 ${activo ? '' : 'text-stone-400'}`} />
+                          <span className="font-display text-lg font-semibold leading-none">{titulo}</span>
+                          <span className="text-[11px] opacity-80">{subtitulo}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </fieldset>
 
@@ -311,6 +365,22 @@ export default function PersonalizadosPage() {
                   <label htmlFor="desc" className="etiqueta">
                     ¿Cómo te gustaría tu cuadro? *
                   </label>
+
+                  {/* Etiquetas interactivas de inspiración rápida */}
+                  <div className="mb-2.5 flex flex-wrap gap-1.5">
+                    {IDEAS_RAPIDAS.map((idea) => (
+                      <button
+                        key={idea.etiqueta}
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => agregarIdeaRapida(idea.texto)}
+                        className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-tinta-2 transition hover:border-coral/50 hover:bg-coral-claro/60 hover:text-coral-oscuro active:scale-95"
+                      >
+                        <Plus className="size-3" /> {idea.etiqueta}
+                      </button>
+                    ))}
+                  </div>
+
                   <textarea
                     id="desc"
                     className="campo min-h-28 resize-y"
@@ -352,7 +422,7 @@ export default function PersonalizadosPage() {
                   </div>
                 )}
 
-                <div className="mt-6 border-t border-stone-100 pt-5">
+                <div className="mt-6 border-t border-stone-200/70 pt-5">
                   <Boton
                     type="submit"
                     variante="whatsapp"
@@ -370,7 +440,7 @@ export default function PersonalizadosPage() {
               </form>
             )}
           </div>
-        )}
+        </div>
       </section>
     </>
   );

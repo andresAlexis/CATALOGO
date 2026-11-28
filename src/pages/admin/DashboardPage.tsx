@@ -105,8 +105,11 @@ export default function DashboardPage() {
             <Boton variante="secundario" tamano="sm" icono={<RefreshCw className="size-4" />} onClick={q.recargar}>
               Actualizar
             </Boton>
+            <Link to="/admin/productos" className={clasesBoton('secundario', 'sm')}>
+              <Package className="size-4" /> Ver mis cuadros
+            </Link>
             <Link to="/admin/productos?nuevo=1" className={clasesBoton('primario', 'sm')}>
-              <Plus className="size-4" /> Nuevo producto
+              <Plus className="size-4" /> Nuevo cuadro
             </Link>
           </>
         }

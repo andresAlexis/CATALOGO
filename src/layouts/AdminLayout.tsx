@@ -20,7 +20,7 @@ import { LogoMarca } from '@/components/ui/LogoMarca';
 
 const MENU = [
   { a: '/admin', texto: 'Dashboard', icono: LayoutDashboard, fin: true },
-  { a: '/admin/productos', texto: 'Productos', icono: Package },
+  { a: '/admin/productos', texto: 'Mis cuadros', icono: Package },
   { a: '/admin/categorias', texto: 'Categorías', icono: FolderTree },
   { a: '/admin/consultas', texto: 'Consultas', icono: MessageSquare },
   { a: '/admin/solicitudes', texto: 'Solicitudes', icono: Sparkles },
@@ -119,11 +119,19 @@ export function AdminLayout() {
       )}
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-stone-200 bg-white/90 px-4 backdrop-blur lg:hidden">
-          <button onClick={() => setAbierto(true)} className="rounded-lg p-2 hover:bg-stone-100" aria-label="Abrir menú">
-            <Menu className="size-5" />
-          </button>
-          <p className="font-display font-semibold">Panel administrativo</p>
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-stone-200 bg-white/95 px-4 backdrop-blur lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <button onClick={() => setAbierto(true)} className="rounded-lg p-2 hover:bg-stone-100" aria-label="Abrir menú">
+              <Menu className="size-5" />
+            </button>
+            <p className="font-display font-semibold">Panel AVG Detalles</p>
+          </div>
+          <Link
+            to="/admin/productos"
+            className="inline-flex items-center gap-1.5 rounded-full bg-tinta px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            <Package className="size-3.5 text-oro-claro" /> Mis cuadros
+          </Link>
         </header>
         <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
           <Outlet />

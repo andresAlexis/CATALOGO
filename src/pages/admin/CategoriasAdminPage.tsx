@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Pencil, Plus } from 'lucide-react';
 import { useCatalogo } from '@/contexts/CatalogoContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAsync } from '@/hooks/useAsync';
@@ -184,20 +185,39 @@ export default function CategoriasAdminPage() {
                   <p className="mt-2 flex-1 text-sm text-stone-500">
                     {c.descripcion || 'Sin descripción registrada.'}
                   </p>
-                  <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-4 text-xs text-stone-500">
-                    <span>
-                      {totalProd} {totalProd === 1 ? 'producto asociado' : 'productos asociados'}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <Interruptor
-                        activo={c.estado}
-                        disabled={procesandoId === c.id_categoria}
-                        etiqueta={`Cambiar visibilidad de ${c.nombre}`}
-                        onCambiar={(v) => void alternarEstado(c, v)}
-                      />
-                      <Boton variante="secundario" tamano="sm" icono={<Pencil className="size-3.5" />} onClick={() => abrirEditar(c)}>
-                        Editar
-                      </Boton>
+                  <div className="mt-4 space-y-3 border-t border-stone-100 pt-4 text-xs text-stone-500">
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        to={`/admin/productos?categoria=${c.id_categoria}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-lienzo-2 px-3 py-1.5 text-xs font-semibold text-oro-oscuro transition hover:bg-oro hover:text-white"
+                      >
+                        <span>
+                          Ver {totalProd} {totalProd === 1 ? 'cuadro' : 'cuadros'}
+                        </span>
+                        <ArrowRight className="size-3.5" />
+                      </Link>
+
+                      <Link
+                        to={`/admin/productos?categoria=${c.id_categoria}&nuevo=1`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-semibold text-tinta-2 transition hover:border-oro/60 hover:text-tinta"
+                      >
+                        <Plus className="size-3.5" /> Agregar aquí
+                      </Link>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span>{c.estado ? 'Visible en tienda' : 'Oculta en tienda'}</span>
+                      <div className="flex items-center gap-3">
+                        <Interruptor
+                          activo={c.estado}
+                          disabled={procesandoId === c.id_categoria}
+                          etiqueta={`Cambiar visibilidad de ${c.nombre}`}
+                          onCambiar={(v) => void alternarEstado(c, v)}
+                        />
+                        <Boton variante="secundario" tamano="sm" icono={<Pencil className="size-3.5" />} onClick={() => abrirEditar(c)}>
+                          Editar
+                        </Boton>
+                      </div>
                     </div>
                   </div>
                 </div>

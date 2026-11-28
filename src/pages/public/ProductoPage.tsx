@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Award, Maximize2, Tag, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  Frame,
+  Heart,
+  Lightbulb,
+  Maximize2,
+  ShieldCheck,
+  Tag,
+  X,
+} from 'lucide-react';
 import { useCatalogo } from '@/contexts/CatalogoContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useAsync } from '@/hooks/useAsync';
 import { useConsultaProducto } from '@/hooks/useConsultaProducto';
+import { useFavoritos } from '@/hooks/useFavoritos';
 import { useTituloPagina } from '@/hooks/useTituloPagina';
 import { listarRelacionados, obtenerProductoActivo } from '@/services/productos';
 import { conPrecio } from '@/utils/price';
@@ -25,7 +36,11 @@ export default function ProductoPage() {
   const { config } = useConfig();
   const { categorias, cargando: cargandoCat } = useCatalogo();
   const { consultar, enviandoId } = useConsultaProducto();
+  const { esFavorito, alternarFavorito } = useFavoritos();
   const [ampliada, setAmpliada] = useState(false);
+  const [inclinacion, setInclinacion] = useState<{ rx: number; ry: number; lx: number; ly: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!ampliada) return;
@@ -73,58 +88,124 @@ export default function ProductoPage() {
   const relacionados = conPrecio(relacionadosQ.datos ?? [], categorias);
   const waListo = whatsappConfigurado(config.whatsapp);
   const consultando = enviandoId === producto.id_producto;
+  const gustado = esFavorito(producto.id_producto);
+  const es3D = (producto.categoria?.nombre ?? '').toLowerCase().includes('3d');
 
   function volver() {
     if (window.history.length > 2) navegar(-1);
     else navegar(`/catalogo?categoria=${producto.id_categoria}`);
   }
 
+  function moverEscenario(e: MouseEvent<HTMLDivElement>) {
+    if (window.innerWidth < 1024) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    setInclinacion({
+      rx: (0.5 - py) * 7,
+      ry: (px - 0.5) * 7,
+      lx: Math.round(px * 100),
+      ly: Math.round(py * 100),
+    });
+  }
+
   return (
     <div className="contenedor py-4 sm:py-8 lg:py-12">
-      {/* Navegación superior limpia */}
-      <div className="mb-3.5 flex items-center justify-between gap-3 sm:mb-6">
+      {/* Navegación superior interactiva */}
+      <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-6">
         <button
           type="button"
           onClick={volver}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-stone-200/90 bg-white px-3.5 text-xs font-semibold text-tinta shadow-2xs transition hover:border-stone-300 active:scale-95 sm:h-10 sm:px-4 sm:text-sm"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-stone-200/90 bg-white px-3.5 text-xs font-semibold text-tinta shadow-2xs transition hover:border-oro/60 active:scale-95 sm:h-10 sm:px-4 sm:text-sm"
         >
           <ArrowLeft className="size-4" /> Volver
         </button>
 
-        {producto.categoria && (
-          <Link
-            to={`/catalogo?categoria=${producto.id_categoria}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-lienzo-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-oro-oscuro transition hover:bg-oro-claro/40 sm:text-xs"
+        <div className="flex items-center gap-2">
+          {producto.categoria && (
+            <Link
+              to={`/catalogo?categoria=${producto.id_categoria}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition sm:text-xs ${
+                es3D
+                  ? 'bg-ambar-claro text-oro-oscuro hover:bg-ambar/30'
+                  : 'bg-esmeralda-claro text-esmeralda-oscuro hover:bg-esmeralda/20'
+              }`}
+            >
+              <Tag className="size-3.5" /> {producto.categoria.nombre}
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={() => alternarFavorito(producto.id_producto)}
+            aria-pressed={gustado}
+            aria-label={gustado ? 'Quitar de favoritos' : 'Guardar en favoritos'}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all active:scale-95 sm:h-10 sm:px-3.5 ${
+              gustado
+                ? 'bg-coral text-white shadow-sm'
+                : 'border border-stone-200 bg-white text-tinta-2 hover:border-coral/40 hover:text-coral'
+            }`}
           >
-            <Tag className="size-3.5" /> {producto.categoria.nombre}
-          </Link>
-        )}
+            <Heart className={`size-4 ${gustado ? 'fill-current animate-latido' : ''}`} />
+            <span className="hidden sm:inline">{gustado ? 'Guardado' : 'Favorito'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Ficha unificada en móvil / vitrina de 2 columnas en escritorio */}
+      {/* Ficha unificada en móvil / vitrina interactiva de 2 columnas en escritorio */}
       <article className="animate-aparecer overflow-hidden rounded-3xl bg-white shadow-marco ring-1 ring-stone-200/80 lg:grid lg:grid-cols-[1.12fr_1fr]">
-        {/* Escenario amplio para la fotografía */}
+        {/* Escenario con iluminación cromática y perspectiva interactiva */}
         <div
           onClick={() => producto.imagen_url && setAmpliada(true)}
-          className={`relative flex min-h-[290px] items-center justify-center bg-gradient-to-b from-lienzo-2/55 via-stone-100/70 to-lienzo-2/80 p-4 sm:min-h-[420px] sm:p-8 lg:min-h-[520px] ${
-            producto.imagen_url ? 'cursor-zoom-in' : ''
-          }`}
+          onMouseMove={moverEscenario}
+          onMouseLeave={() => setInclinacion(null)}
+          className={`relative flex min-h-[295px] items-center justify-center overflow-hidden p-4 sm:min-h-[430px] sm:p-8 lg:min-h-[530px] ${
+            es3D
+              ? 'bg-gradient-to-br from-[#2a1d11] via-[#1f1711] to-[#171310]'
+              : 'bg-gradient-to-br from-esmeralda-claro/45 via-lienzo-2/75 to-amber-50/50'
+          } ${producto.imagen_url ? 'cursor-zoom-in' : ''}`}
         >
+          {/* Halo ambiental detrás del cuadro */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute size-64 rounded-full blur-3xl sm:size-80 ${
+              es3D ? 'animate-brillo-led bg-ambar/35' : 'bg-esmeralda/20'
+            }`}
+          />
+
+          {/* Reflejo puntual siguiendo el cursor en escritorio */}
+          {inclinacion && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-60 transition-opacity"
+              style={{
+                background: `radial-gradient(360px circle at ${inclinacion.lx}% ${inclinacion.ly}%, rgba(255,255,255,0.22), transparent 65%)`,
+              }}
+            />
+          )}
+
           {producto.imagen_url ? (
             <img
               src={producto.imagen_url}
               alt={producto.nombre}
-              className="max-h-[50vh] w-full rounded-2xl object-contain drop-shadow-md transition duration-500 hover:scale-[1.015] sm:max-h-[480px]"
+              style={
+                inclinacion
+                  ? {
+                      transform: `perspective(900px) rotateX(${inclinacion.rx}deg) rotateY(${inclinacion.ry}deg) scale(1.015)`,
+                    }
+                  : undefined
+              }
+              className="relative z-10 max-h-[50vh] w-full rounded-2xl object-contain drop-shadow-2xl transition-transform duration-200 ease-out sm:max-h-[480px]"
             />
           ) : (
-            <div className="w-full max-w-xs overflow-hidden rounded-2xl">
+            <div className="relative z-10 w-full max-w-xs overflow-hidden rounded-2xl">
               <Imagen src={null} alt={producto.nombre} className="aspect-[4/5] w-full" prioridad />
             </div>
           )}
 
           {producto.destacado && (
-            <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur">
-              <Award className="size-3.5" /> Favorito
+            <span className="absolute left-3.5 top-3.5 z-20 inline-flex items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur">
+              <Award className="size-3.5 text-ambar" /> Favorito
             </span>
           )}
 
@@ -136,18 +217,22 @@ export default function ProductoPage() {
                 setAmpliada(true);
               }}
               aria-label="Ver foto en pantalla completa"
-              className="absolute bottom-3.5 right-3.5 inline-flex items-center gap-1.5 rounded-full bg-tinta/80 px-3 py-1.5 text-xs font-medium text-white backdrop-blur transition hover:bg-tinta active:scale-95"
+              className="absolute bottom-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-tinta/85 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur transition hover:bg-tinta active:scale-95"
             >
-              <Maximize2 className="size-3.5" /> Ampliar
+              <Maximize2 className="size-3.5 text-oro-claro" /> Ampliar
             </button>
           )}
         </div>
 
-        {/* Detalles integrados con jerarquía clara y sin cajas de relleno */}
+        {/* Detalles integrados con jerarquía clara y sellos visuales */}
         <div className="flex flex-col justify-between p-5 sm:p-8 lg:p-10">
           <div>
             <div className="flex items-center justify-between gap-2 text-xs text-stone-400">
-              <span className="font-semibold uppercase tracking-wider text-oro-oscuro">
+              <span
+                className={`font-semibold uppercase tracking-wider ${
+                  es3D ? 'text-oro-oscuro' : 'text-esmeralda-oscuro'
+                }`}
+              >
                 {producto.categoria?.nombre}
               </span>
               <span>Código #{producto.id_producto}</span>
@@ -171,7 +256,22 @@ export default function ProductoPage() {
               </div>
             </div>
 
-            <div className="my-4 h-px bg-gradient-to-r from-stone-200 via-stone-200/70 to-transparent sm:my-5" />
+            {/* Sellos rápidos de acabado */}
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-lienzo-2 px-3 py-1 text-xs font-medium text-tinta-2">
+                <Frame className="size-3.5 text-oro-oscuro" /> Marco MDF
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-esmeralda-claro/75 px-3 py-1 text-xs font-medium text-esmeralda-oscuro">
+                <ShieldCheck className="size-3.5" /> Vidrio frontal
+              </span>
+              {es3D && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ambar-claro px-3 py-1 text-xs font-semibold text-oro-oscuro">
+                  <Lightbulb className="size-3.5 text-ambar" /> Luz LED cálida
+                </span>
+              )}
+            </div>
+
+            <div className="my-4 h-px bg-gradient-to-r from-oro/40 via-stone-200 to-transparent sm:my-5" />
 
             <p className="whitespace-pre-line text-sm leading-relaxed text-stone-600 sm:text-base">
               {producto.descripcion ||
@@ -183,7 +283,7 @@ export default function ProductoPage() {
             <Boton
               variante="whatsapp"
               tamano="lg"
-              className="boton-destello h-12 w-full text-base shadow-md shadow-whatsapp/25 active:scale-[0.985]"
+              className="boton-destello h-12 w-full text-base shadow-md shadow-whatsapp/25 hover:-translate-y-0.5"
               icono={<IconoWhatsApp className="size-5" />}
               cargando={consultando}
               onClick={() => consultar(producto)}

@@ -4,20 +4,39 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Fraunces', ui-serif, Georgia, serif;
 
-  --color-lienzo: #faf7f2;
-  --color-lienzo-2: #f3ede3;
+  --color-lienzo: #fbf8f3;
+  --color-lienzo-2: #f4ece0;
   --color-tinta: #1c1917;
   --color-tinta-2: #44403c;
-  --color-oro: #b8893e;
-  --color-oro-claro: #e9d5a8;
-  --color-oro-oscuro: #8c6424;
-  --color-whatsapp: #25d366;
-  --color-whatsapp-oscuro: #128c4b;
 
-  --shadow-marco: 0 1px 2px rgb(28 25 23 / 0.06), 0 12px 32px -12px rgb(28 25 23 / 0.25);
+  /* Oro artesanal & luz LED cálida */
+  --color-oro: #c58b32;
+  --color-oro-claro: #f3dfb2;
+  --color-oro-oscuro: #8f6019;
+
+  /* Acentos vivos de galería */
+  --color-coral: #d96543;
+  --color-coral-claro: #fdebe5;
+  --color-coral-oscuro: #a94426;
+
+  --color-esmeralda: #1c7c72;
+  --color-esmeralda-claro: #e1f5f2;
+  --color-esmeralda-oscuro: #135750;
+
+  --color-ambar: #e59a24;
+  --color-ambar-claro: #fef3d6;
+
+  --color-whatsapp: #22c55e;
+  --color-whatsapp-oscuro: #15803d;
+
+  --shadow-marco: 0 2px 6px rgb(28 25 23 / 0.06), 0 18px 38px -14px rgb(28 25 23 / 0.22);
+  --shadow-calida: 0 12px 32px -10px rgb(197 139 50 / 0.28);
   --animate-aparecer: aparecer 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-flotar: flotar 8s ease-in-out infinite;
+  --animate-flotar: flotar 9s ease-in-out infinite;
   --animate-rebotar-suave: rebotar-suave 2.2s ease-in-out infinite;
+  --animate-latido: latido 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-marquesina: marquesina 28s linear infinite;
+  --animate-brillo-led: brillo-led 3.6s ease-in-out infinite;
 }
 
 @keyframes aparecer {
@@ -37,7 +56,7 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(10px, -14px, 0) scale(1.05);
+    transform: translate3d(12px, -16px, 0) scale(1.06);
   }
 }
 
@@ -51,6 +70,53 @@
   }
 }
 
+@keyframes latido {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes marquesina {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes brillo-led {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes zoom-galeria {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  14% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes destello {
   0% {
     transform: translateX(-140%) skewX(-20deg);
@@ -61,6 +127,16 @@
   }
 }
 
+@keyframes gradiente-vivo {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
 @keyframes onda-wa {
   0% {
     transform: scale(1);
@@ -68,7 +144,7 @@
   }
   75%,
   100% {
-    transform: scale(1.55);
+    transform: scale(1.6);
     opacity: 0;
   }
 }
@@ -79,7 +155,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-lienzo text-tinta font-sans antialiased;
+    @apply bg-lienzo text-tinta font-sans antialiased selection:bg-oro-claro selection:text-tinta;
   }
   h1,
   h2,
@@ -115,10 +191,59 @@
     display: none;
   }
 
-  /* Textura sutil de galería */
+  /* Texto con degradado artístico cálido animado */
+  .texto-arte {
+    background-image: linear-gradient(110deg, #8f6019 0%, #d96543 45%, #1c7c72 85%, #8f6019 100%);
+    background-size: 220% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradiente-vivo 8s ease-in-out infinite;
+  }
+
+  /* Textura sutil de galería con malla cálida */
   .patron-galeria {
-    background-image: radial-gradient(rgb(184 137 62 / 0.14) 1px, transparent 1px);
-    background-size: 22px 22px;
+    background-color: var(--color-lienzo);
+    background-image:
+      radial-gradient(at 12% 18%, rgb(243 223 178 / 0.55) 0px, transparent 50%),
+      radial-gradient(at 88% 15%, rgb(253 235 229 / 0.7) 0px, transparent 48%),
+      radial-gradient(at 75% 88%, rgb(225 245 242 / 0.55) 0px, transparent 50%),
+      radial-gradient(rgb(197 139 50 / 0.14) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+  }
+
+  /* Reflejo diagonal sobre fotografías de tarjetas al interactuar */
+  .brillo-foto {
+    position: relative;
+    overflow: hidden;
+  }
+  .brillo-foto::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgb(255 255 255 / 0.34) 50%,
+      transparent 80%
+    );
+    transform: translateX(-160%) skewX(-18deg);
+    transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .group:hover .brillo-foto::after {
+    transform: translateX(250%) skewX(-18deg);
+  }
+
+  /* Cinta marquesina continua */
+  .pista-marquesina {
+    display: flex;
+    width: max-content;
+    animation: var(--animate-marquesina);
+  }
+  .pista-marquesina:hover {
+    animation-play-state: paused;
   }
 
   /* Destello sutil sobre botones principales */
@@ -131,8 +256,8 @@
     position: absolute;
     inset: 0;
     width: 45%;
-    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.22), transparent);
-    animation: destello 5.5s ease-in-out infinite;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.25), transparent);
+    animation: destello 5.2s ease-in-out infinite;
     pointer-events: none;
   }
 
@@ -144,21 +269,20 @@
     border-radius: 9999px;
     background-color: var(--color-whatsapp);
     z-index: -1;
-    animation: onda-wa 3.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    animation: onda-wa 3s cubic-bezier(0, 0, 0.2, 1) infinite;
   }
 
-  /* Animación al entrar en pantalla al hacer scroll */
+  /* Animación al entrar en pantalla al hacer scroll (sin atrapar elementos fixed) */
   .revelar-base {
     opacity: 0;
     transform: translateY(18px);
     transition:
-      opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-      transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: opacity, transform;
+      opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .revelar-visible {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 

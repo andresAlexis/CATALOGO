@@ -33,9 +33,14 @@ export function PublicLayout() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Escribir por WhatsApp"
-          className="onda-whatsapp fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full bg-whatsapp text-white shadow-lg shadow-black/20 transition duration-300 hover:scale-105 hover:bg-whatsapp-oscuro active:scale-95"
+          className="group fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full bg-gradient-to-r from-whatsapp to-emerald-600 p-3.5 text-white shadow-lg shadow-emerald-900/25 ring-2 ring-white/80 transition-all duration-300 hover:-translate-y-0.5 hover:pr-5 hover:shadow-xl active:scale-95"
         >
-          <IconoWhatsApp className="size-7" />
+          <span className="onda-whatsapp relative grid size-7 place-items-center">
+            <IconoWhatsApp className="size-7 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110" />
+          </span>
+          <span className="hidden max-w-0 overflow-hidden whitespace-nowrap text-sm font-semibold opacity-0 transition-all duration-300 group-hover:max-w-40 group-hover:opacity-100 sm:inline-block">
+            ¿Dudas? Escríbenos
+          </span>
         </a>
       )}
     </div>
