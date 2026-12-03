@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { Crop, ImagePlus, Trash2 } from 'lucide-react';
 import { validarImagen } from '@/utils/image';
+import { EditorImagenModal } from '@/components/admin/EditorImagenModal';
 
 interface Props {
   archivo: File | null;
@@ -9,14 +10,25 @@ interface Props {
   disabled?: boolean;
   etiqueta?: string;
   ayuda?: string;
+  permitirEditar?: boolean;
   onError?: (mensaje: string) => void;
 }
 
-/** Selector de imagen con validación (tipo, tamaño, contenido) y vista previa. */
-export function SelectorImagen({ archivo, onCambio, urlActual, disabled, etiqueta, ayuda, onError }: Props) {
+/** Selector de imagen con validación (tipo, tamaño, contenido), vista previa y opción de girar/recortar. */
+export function SelectorImagen({
+  archivo,
+  onCambio,
+  urlActual,
+  disabled,
+  etiqueta,
+  ayuda,
+  permitirEditar = false,
+  onError,
+}: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [validando, setValidando] = useState(false);
+  const [editando, setEditando] = useState(false);
   const vista = useMemo(() => (archivo ? URL.createObjectURL(archivo) : null), [archivo]);
 
   useEffect(() => () => {
@@ -58,7 +70,16 @@ export function SelectorImagen({ archivo, onCambio, urlActual, disabled, etiquet
           <div className="relative w-full">
             <img src={mostrar} alt="Vista previa" className="mx-auto max-h-72 w-full object-contain" />
             {!disabled && (
-              <div className="absolute right-2 top-2 flex gap-2">
+              <div className="absolute right-2 top-2 flex flex-wrap gap-1.5">
+                {permitirEditar && (
+                  <button
+                    type="button"
+                    onClick={() => setEditando(true)}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-tinta shadow hover:bg-white"
+                  >
+                    <Crop className="size-3.5 text-oro-oscuro" /> Girar / Recortar
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => input.current?.click()}
@@ -107,6 +128,18 @@ export function SelectorImagen({ archivo, onCambio, urlActual, disabled, etiquet
         <p className="mt-1.5 text-xs text-red-600">{error}</p>
       ) : (
         ayuda && <p className="mt-1.5 text-xs text-stone-500">{ayuda}</p>
+      )}
+      {permitirEditar && (
+        <EditorImagenModal
+          abierto={editando && Boolean(archivo ?? urlActual)}
+          fuente={archivo ?? urlActual ?? null}
+          nombreBase={archivo?.name ?? 'imagen'}
+          onCerrar={() => setEditando(false)}
+          onAplicar={(nuevo) => {
+            onCambio(nuevo);
+            setEditando(false);
+          }}
+        />
       )}
     </div>
   );

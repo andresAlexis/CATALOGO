@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Award, Heart } from 'lucide-react';
+import { Award, Heart, Images } from 'lucide-react';
 import { Imagen } from '@/components/ui/Imagen';
 import { IconoWhatsApp } from '@/components/ui/IconoWhatsApp';
 import { useFavoritos } from '@/hooks/useFavoritos';
 import { formatearBs } from '@/utils/format';
+import { obtenerImagenesProducto } from '@/utils/imagenesProducto';
 import type { ProductoConPrecio } from '@/types';
 
 interface Props {
@@ -18,6 +19,7 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
   const { esFavorito, alternarFavorito } = useFavoritos();
   const gustado = esFavorito(producto.id_producto);
   const es3D = (producto.categoria?.nombre ?? '').toLowerCase().includes('3d');
+  const cantidadFotos = obtenerImagenesProducto(producto.imagen_url).length;
 
   return (
     <article
@@ -60,6 +62,12 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
         >
           <Heart className={`size-3.5 sm:size-4 ${gustado ? 'fill-current animate-latido' : ''}`} />
         </button>
+
+        {cantidadFotos > 1 && (
+          <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+            <Images className="size-3" /> {cantidadFotos}
+          </span>
+        )}
       </div>
 
       {/* Detalle comercial */}

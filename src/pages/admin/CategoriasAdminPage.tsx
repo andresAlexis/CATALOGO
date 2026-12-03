@@ -5,7 +5,7 @@ import { useCatalogo } from '@/contexts/CatalogoContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAsync } from '@/hooks/useAsync';
 import { actualizarCategoria, crearCategoria, listarCategoriasAdmin } from '@/services/categorias';
-import { listarProductosAdmin } from '@/services/productos';
+import { limpiarPreciosEspecialesDeCategoria, listarProductosAdmin } from '@/services/productos';
 import { eliminarImagenPublica, subirImagenPublica } from '@/services/storage';
 import { mensajeError } from '@/utils/errors';
 import { formatearBsAdmin, imagenCategoria } from '@/utils/format';
@@ -43,6 +43,7 @@ export default function CategoriasAdminPage() {
   const [form, setForm] = useState<FormCategoria>(FORM_VACIO);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [quitarImagen, setQuitarImagen] = useState(false);
+  const [unificarPreciosCat, setUnificarPreciosCat] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [procesandoId, setProcesandoId] = useState<number | null>(null);
@@ -52,6 +53,7 @@ export default function CategoriasAdminPage() {
     setForm(FORM_VACIO);
     setArchivo(null);
     setQuitarImagen(false);
+    setUnificarPreciosCat(false);
     setErrorForm(null);
     setAbierto(true);
   }
@@ -66,6 +68,7 @@ export default function CategoriasAdminPage() {
     });
     setArchivo(null);
     setQuitarImagen(false);
+    setUnificarPreciosCat(false);
     setErrorForm(null);
     setAbierto(true);
   }
@@ -101,10 +104,18 @@ export default function CategoriasAdminPage() {
 
       if (editando) {
         await actualizarCategoria(editando.id_categoria, payload);
+        if (unificarPreciosCat) {
+          await limpiarPreciosEspecialesDeCategoria(editando.id_categoria);
+        }
         if ((subidaNueva || quitarImagen) && urlAnterior && urlAnterior !== imagenUrl) {
           await eliminarImagenPublica(urlAnterior);
         }
-        mostrar('Categoría actualizada.', 'exito');
+        mostrar(
+          unificarPreciosCat
+            ? 'Categoría y precios de todos sus cuadros actualizados.'
+            : 'Categoría actualizada.',
+          'exito',
+        );
       } else {
         await crearCategoria(payload);
         mostrar('Categoría creada.', 'exito');
@@ -270,6 +281,18 @@ export default function CategoriasAdminPage() {
                 required
               />
               <p className="mt-1 text-xs text-stone-400">Usa 0 para mostrar «A cotizar» (ej. Personalizados).</p>
+              {editando && (
+                <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg bg-amber-50/80 p-2.5 text-xs text-stone-700 ring-1 ring-oro/25">
+                  <input
+                    type="checkbox"
+                    checked={unificarPreciosCat}
+                    disabled={guardando}
+                    onChange={(e) => setUnificarPreciosCat(e.target.checked)}
+                    className="mt-0.5 rounded accent-oro"
+                  />
+                  <span>Aplicar este nuevo precio también a los cuadros que tenían precio especial en esta categoría</span>
+                </label>
+              )}
             </div>
           </div>
 
@@ -289,6 +312,7 @@ export default function CategoriasAdminPage() {
             <SelectorImagen
               etiqueta="Imagen representativa"
               archivo={archivo}
+              permitirEditar
               onCambio={(f) => {
                 setArchivo(f);
                 if (f) setQuitarImagen(false);

@@ -1,5 +1,6 @@
 import type { NuevaSolicitud, ProductoConPrecio } from '@/types';
 import { formatearBs } from './format';
+import { imagenPrincipalProducto } from './imagenesProducto';
 
 /**
  * Normaliza números de WhatsApp:
@@ -45,7 +46,9 @@ export function mensajeProducto(producto: ProductoConPrecio, nombreComercial: st
     `• Precio: ${formatearBs(producto.precio_final)}`,
     `• Código: #${producto.id_producto}`,
     // Solo en pruebas locales (127.0.0.1) se incluye el enlace directo de imagen porque WhatsApp no puede leer localhost.
-    !esPublicoHttps && producto.imagen_url ? `• Foto: ${producto.imagen_url}` : null,
+    !esPublicoHttps && imagenPrincipalProducto(producto.imagen_url)
+      ? `• Foto: ${imagenPrincipalProducto(producto.imagen_url)}`
+      : null,
     '',
     '¿Podrían darme más información?',
   ];

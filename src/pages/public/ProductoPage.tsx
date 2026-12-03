@@ -1,9 +1,11 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Award,
+  ChevronLeft,
+  ChevronRight,
   Frame,
   Heart,
   Lightbulb,
@@ -21,6 +23,7 @@ import { useTituloPagina } from '@/hooks/useTituloPagina';
 import { listarRelacionados, obtenerProductoActivo } from '@/services/productos';
 import { conPrecio } from '@/utils/price';
 import { formatearBs } from '@/utils/format';
+import { obtenerImagenesProducto } from '@/utils/imagenesProducto';
 import { whatsappConfigurado } from '@/utils/whatsapp';
 import { Boton, clasesBoton } from '@/components/ui/Boton';
 import { Cargando, EstadoError, EstadoVacio } from '@/components/ui/Estados';
@@ -37,24 +40,13 @@ export default function ProductoPage() {
   const { categorias, cargando: cargandoCat } = useCatalogo();
   const { consultar, enviandoId } = useConsultaProducto();
   const { esFavorito, alternarFavorito } = useFavoritos();
+
+  const [fotoIdx, setFotoIdx] = useState(0);
   const [ampliada, setAmpliada] = useState(false);
   const [inclinacion, setInclinacion] = useState<{ rx: number; ry: number; lx: number; ly: number } | null>(
     null,
   );
-
-  useEffect(() => {
-    if (!ampliada) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAmpliada(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [ampliada]);
+  const touchXRef = useRef<number | null>(null);
 
   const productoQ = useAsync(() => (valido ? obtenerProductoActivo(idNum) : Promise.resolve(null)), [idNum]);
   const base = productoQ.datos;
@@ -66,6 +58,36 @@ export default function ProductoPage() {
   const [producto] = base ? conPrecio([base], categorias) : [];
   const visible = producto && producto.categoria;
   useTituloPagina(visible ? producto.nombre : 'Producto');
+
+  const fotos = obtenerImagenesProducto(producto?.imagen_url);
+  const totalFotos = fotos.length;
+  const indiceSeguro = totalFotos > 0 ? fotoIdx % totalFotos : 0;
+  const fotoActual = fotos[indiceSeguro] ?? null;
+
+  // Reinicia a la portada cuando se cambia de producto
+  useEffect(() => {
+    setFotoIdx(0);
+  }, [idNum]);
+
+  useEffect(() => {
+    if (!ampliada) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAmpliada(false);
+      if (totalFotos > 1 && e.key === 'ArrowRight') {
+        setFotoIdx((actual) => (actual + 1) % totalFotos);
+      }
+      if (totalFotos > 1 && e.key === 'ArrowLeft') {
+        setFotoIdx((actual) => (actual - 1 + totalFotos) % totalFotos);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ampliada, totalFotos]);
 
   if (productoQ.cargando || cargandoCat) return <Cargando texto="Cargando cuadro…" className="min-h-[60vh]" />;
   if (productoQ.error)
@@ -94,6 +116,16 @@ export default function ProductoPage() {
   function volver() {
     if (window.history.length > 2) navegar(-1);
     else navegar(`/catalogo?categoria=${producto.id_categoria}`);
+  }
+
+  function irAnterior() {
+    if (totalFotos <= 1) return;
+    setFotoIdx((actual) => (actual - 1 + totalFotos) % totalFotos);
+  }
+
+  function irSiguiente() {
+    if (totalFotos <= 1) return;
+    setFotoIdx((actual) => (actual + 1) % totalFotos);
   }
 
   function moverEscenario(e: MouseEvent<HTMLDivElement>) {
@@ -153,74 +185,154 @@ export default function ProductoPage() {
       </div>
 
       {/* Ficha unificada en móvil / vitrina interactiva de 2 columnas en escritorio */}
-      <article className="animate-aparecer overflow-hidden rounded-3xl bg-white shadow-marco ring-1 ring-stone-200/80 lg:grid lg:grid-cols-[1.12fr_1fr]">
-        {/* Escenario con iluminación cromática y perspectiva interactiva */}
+      <article className="animate-aparecer overflow-hidden rounded-3xl bg-white shadow-marco ring-1 ring-stone-200/80 lg:grid lg:grid-cols-[1.14fr_1fr]">
+        {/* Columna fotográfica: escenario + miniaturas cuando hay varias imágenes */}
         <div
-          onClick={() => producto.imagen_url && setAmpliada(true)}
-          onMouseMove={moverEscenario}
-          onMouseLeave={() => setInclinacion(null)}
-          className={`relative flex min-h-[295px] items-center justify-center overflow-hidden p-4 sm:min-h-[430px] sm:p-8 lg:min-h-[530px] ${
+          className={`flex flex-col justify-between ${
             es3D
               ? 'bg-gradient-to-br from-[#2a1d11] via-[#1f1711] to-[#171310]'
               : 'bg-gradient-to-br from-esmeralda-claro/45 via-lienzo-2/75 to-amber-50/50'
-          } ${producto.imagen_url ? 'cursor-zoom-in' : ''}`}
+          }`}
         >
-          {/* Halo ambiental detrás del cuadro */}
           <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute size-64 rounded-full blur-3xl sm:size-80 ${
-              es3D ? 'animate-brillo-led bg-ambar/35' : 'bg-esmeralda/20'
+            onClick={() => fotoActual && setAmpliada(true)}
+            onMouseMove={moverEscenario}
+            onMouseLeave={() => setInclinacion(null)}
+            onTouchStart={(e) => {
+              touchXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (touchXRef.current === null || totalFotos <= 1) return;
+              const finX = e.changedTouches[0]?.clientX ?? touchXRef.current;
+              const delta = finX - touchXRef.current;
+              touchXRef.current = null;
+              if (Math.abs(delta) > 42) {
+                if (delta < 0) irSiguiente();
+                else irAnterior();
+              }
+            }}
+            className={`relative flex min-h-[295px] flex-1 items-center justify-center overflow-hidden p-4 sm:min-h-[420px] sm:p-8 lg:min-h-[490px] ${
+              fotoActual ? 'cursor-zoom-in' : ''
             }`}
-          />
-
-          {/* Reflejo puntual siguiendo el cursor en escritorio */}
-          {inclinacion && (
+          >
+            {/* Halo ambiental detrás del cuadro */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-60 transition-opacity"
-              style={{
-                background: `radial-gradient(360px circle at ${inclinacion.lx}% ${inclinacion.ly}%, rgba(255,255,255,0.22), transparent 65%)`,
-              }}
+              className={`pointer-events-none absolute size-64 rounded-full blur-3xl sm:size-80 ${
+                es3D ? 'animate-brillo-led bg-ambar/35' : 'bg-esmeralda/20'
+              }`}
             />
-          )}
 
-          {producto.imagen_url ? (
-            <img
-              src={producto.imagen_url}
-              alt={producto.nombre}
-              style={
-                inclinacion
-                  ? {
-                      transform: `perspective(900px) rotateX(${inclinacion.rx}deg) rotateY(${inclinacion.ry}deg) scale(1.015)`,
-                    }
-                  : undefined
-              }
-              className="relative z-10 max-h-[50vh] w-full rounded-2xl object-contain drop-shadow-2xl transition-transform duration-200 ease-out sm:max-h-[480px]"
-            />
-          ) : (
-            <div className="relative z-10 w-full max-w-xs overflow-hidden rounded-2xl">
-              <Imagen src={null} alt={producto.nombre} className="aspect-[4/5] w-full" prioridad />
-            </div>
-          )}
+            {/* Reflejo puntual siguiendo el cursor en escritorio */}
+            {inclinacion && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-60 transition-opacity"
+                style={{
+                  background: `radial-gradient(360px circle at ${inclinacion.lx}% ${inclinacion.ly}%, rgba(255,255,255,0.22), transparent 65%)`,
+                }}
+              />
+            )}
 
-          {producto.destacado && (
-            <span className="absolute left-3.5 top-3.5 z-20 inline-flex items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur">
-              <Award className="size-3.5 text-ambar" /> Favorito
-            </span>
-          )}
+            {fotoActual ? (
+              <img
+                key={fotoActual}
+                src={fotoActual}
+                alt={`${producto.nombre} — foto ${indiceSeguro + 1}`}
+                style={
+                  inclinacion
+                    ? {
+                        transform: `perspective(900px) rotateX(${inclinacion.rx}deg) rotateY(${inclinacion.ry}deg) scale(1.015)`,
+                      }
+                    : undefined
+                }
+                className="relative z-10 max-h-[48vh] w-full animate-aparecer rounded-2xl object-contain drop-shadow-2xl transition-transform duration-200 ease-out sm:max-h-[450px]"
+              />
+            ) : (
+              <div className="relative z-10 w-full max-w-xs overflow-hidden rounded-2xl">
+                <Imagen src={null} alt={producto.nombre} className="aspect-[4/5] w-full" prioridad />
+              </div>
+            )}
 
-          {producto.imagen_url && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setAmpliada(true);
-              }}
-              aria-label="Ver foto en pantalla completa"
-              className="absolute bottom-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-tinta/85 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur transition hover:bg-tinta active:scale-95"
+            {producto.destacado && (
+              <span className="absolute left-3.5 top-3.5 z-20 inline-flex items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur">
+                <Award className="size-3.5 text-ambar" /> Favorito
+              </span>
+            )}
+
+            {/* Flechas laterales cuando el cuadro tiene más de 1 fotografía */}
+            {totalFotos > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    irAnterior();
+                  }}
+                  aria-label="Foto anterior"
+                  className="absolute left-2.5 top-1/2 z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white shadow backdrop-blur transition hover:bg-black/80 active:scale-95 sm:left-3.5 sm:size-10"
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    irSiguiente();
+                  }}
+                  aria-label="Foto siguiente"
+                  className="absolute right-2.5 top-1/2 z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white shadow backdrop-blur transition hover:bg-black/80 active:scale-95 sm:right-3.5 sm:size-10"
+                >
+                  <ChevronRight className="size-5" />
+                </button>
+
+                <span className="pointer-events-none absolute bottom-3.5 left-3.5 z-20 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
+                  {indiceSeguro + 1} / {totalFotos}
+                </span>
+              </>
+            )}
+
+            {fotoActual && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAmpliada(true);
+                }}
+                aria-label="Ver foto en pantalla completa"
+                className="absolute bottom-3.5 right-3.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-tinta/85 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur transition hover:bg-tinta active:scale-95"
+              >
+                <Maximize2 className="size-3.5 text-oro-claro" /> Ampliar
+              </button>
+            )}
+          </div>
+
+          {/* Tira interactiva de miniaturas si hay más de 1 imagen */}
+          {totalFotos > 1 && (
+            <div
+              className={`sin-barra flex items-center justify-center gap-2 overflow-x-auto border-t px-4 py-3 ${
+                es3D ? 'border-white/10 bg-black/25' : 'border-stone-200/70 bg-white/55'
+              }`}
             >
-              <Maximize2 className="size-3.5 text-oro-claro" /> Ampliar
-            </button>
+              {fotos.map((url, idx) => {
+                const activa = idx === indiceSeguro;
+                return (
+                  <button
+                    key={`${url}-${idx}`}
+                    type="button"
+                    onClick={() => setFotoIdx(idx)}
+                    aria-label={`Ver foto ${idx + 1}`}
+                    className={`relative size-14 shrink-0 overflow-hidden rounded-xl transition-all sm:size-16 ${
+                      activa
+                        ? 'scale-105 ring-2 ring-oro shadow-sm'
+                        : 'opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={url} alt="" className="size-full object-cover" />
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
@@ -319,9 +431,9 @@ export default function ProductoPage() {
         </section>
       )}
 
-      {/* Visor a pantalla completa montado en document.body para cubrir toda la ventana */}
+      {/* Visor a pantalla completa montado en document.body con navegación entre fotos */}
       {ampliada &&
-        producto.imagen_url &&
+        fotoActual &&
         createPortal(
           <div
             role="dialog"
@@ -338,14 +450,68 @@ export default function ProductoPage() {
             >
               <X className="size-4" /> Cerrar
             </button>
-            <img
-              src={producto.imagen_url}
-              alt={producto.nombre}
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[82dvh] max-w-[94vw] rounded-xl object-contain shadow-2xl"
-            />
-            <p className="mt-3 max-w-md truncate text-center text-xs font-medium text-stone-300">
+
+            <div className="relative flex items-center justify-center">
+              {totalFotos > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    irAnterior();
+                  }}
+                  aria-label="Foto anterior"
+                  className="mr-2 grid size-10 shrink-0 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25 sm:mr-4"
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              )}
+
+              <img
+                key={fotoActual}
+                src={fotoActual}
+                alt={producto.nombre}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[76dvh] max-w-[82vw] animate-aparecer rounded-xl object-contain shadow-2xl"
+              />
+
+              {totalFotos > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    irSiguiente();
+                  }}
+                  aria-label="Foto siguiente"
+                  className="ml-2 grid size-10 shrink-0 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25 sm:ml-4"
+                >
+                  <ChevronRight className="size-5" />
+                </button>
+              )}
+            </div>
+
+            {totalFotos > 1 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="mt-3 flex max-w-[90vw] items-center gap-2 overflow-x-auto py-1"
+              >
+                {fotos.map((u, idx) => (
+                  <button
+                    key={`${u}-${idx}`}
+                    type="button"
+                    onClick={() => setFotoIdx(idx)}
+                    className={`size-12 shrink-0 overflow-hidden rounded-lg transition ${
+                      idx === indiceSeguro ? 'ring-2 ring-oro-claro' : 'opacity-50 hover:opacity-90'
+                    }`}
+                  >
+                    <img src={u} alt="" className="size-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-2 max-w-md truncate text-center text-xs font-medium text-stone-300">
               {producto.nombre} · {formatearBs(producto.precio_final)}
+              {totalFotos > 1 ? ` (${indiceSeguro + 1}/${totalFotos})` : ''}
             </p>
           </div>,
           document.body,

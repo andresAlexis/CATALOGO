@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ImageIcon } from 'lucide-react';
+import { imagenPrincipalProducto } from '@/utils/imagenesProducto';
 
 interface Props {
   src: string | null | undefined;
@@ -13,8 +14,9 @@ interface Props {
 export function Imagen({ src, alt, className = '', etiquetaTemporal = true, prioridad = false }: Props) {
   const [fallo, setFallo] = useState(false);
   const [cargada, setCargada] = useState(false);
+  const srcLimpia = imagenPrincipalProducto(src);
 
-  if (!src || fallo) {
+  if (!srcLimpia || fallo) {
     return (
       <div
         className={`relative flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-lienzo-2 via-stone-100 to-oro-claro/40 text-stone-400 ${className}`}
@@ -33,7 +35,7 @@ export function Imagen({ src, alt, className = '', etiquetaTemporal = true, prio
 
   return (
     <img
-      src={src}
+      src={srcLimpia}
       alt={alt}
       loading={prioridad ? 'eager' : 'lazy'}
       decoding="async"

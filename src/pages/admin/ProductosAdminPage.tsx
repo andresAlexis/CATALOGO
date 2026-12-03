@@ -3,10 +3,15 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
   ExternalLink,
   Eye,
   EyeOff,
   FolderKanban,
+  Images,
   LayoutGrid,
   List,
   Maximize2,
@@ -14,6 +19,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Square,
   Star,
   Trash2,
   X,
@@ -24,6 +30,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { listarCategoriasAdmin } from '@/services/categorias';
 import { contarConsultasDeProducto } from '@/services/consultas';
 import {
+  actualizarPrecioProductosEnLote,
   actualizarProducto,
   crearProducto,
   eliminarProducto,
@@ -32,14 +39,23 @@ import {
 import { eliminarImagenPublica, subirImagenPublica } from '@/services/storage';
 import { mensajeError } from '@/utils/errors';
 import { formatearBsAdmin, normalizar, recortar } from '@/utils/format';
+import { idUnico } from '@/utils/image';
+import {
+  obtenerImagenesProducto,
+  serializarImagenesProducto,
+} from '@/utils/imagenesProducto';
 import { calcularPrecio } from '@/utils/price';
 import { Boton } from '@/components/ui/Boton';
 import { Cargando, EstadoError, EstadoVacio } from '@/components/ui/Estados';
 import { Imagen } from '@/components/ui/Imagen';
 import { Insignia } from '@/components/ui/Insignia';
 import { Modal } from '@/components/ui/Modal';
-import { SelectorImagen } from '@/components/ui/SelectorImagen';
 import { EncabezadoAdmin, Interruptor, Paginacion } from '@/components/admin/ComponentesAdmin';
+import {
+  GestorImagenesProducto,
+  type ItemImagenAdmin,
+} from '@/components/admin/GestorImagenesProducto';
+import { ModalPreciosMasivos } from '@/components/admin/ModalPreciosMasivos';
 import type { Categoria, Producto, ProductoInput } from '@/types';
 
 const POR_PAGINA_TARJETAS = 18;
@@ -103,11 +119,13 @@ export default function ProductosAdminPage() {
     return { productos, categorias };
   }, []);
 
-  // Lista local sincronizada para que activar/destacar sea instantáneo sin perder la posición de scroll
   const [listaProductos, setListaProductos] = useState<Producto[]>([]);
+  const [listaCategorias, setListaCategorias] = useState<Categoria[]>([]);
+
   useEffect(() => {
     if (q.datos?.productos) setListaProductos(q.datos.productos);
-  }, [q.datos?.productos]);
+    if (q.datos?.categorias) setListaCategorias(q.datos.categorias);
+  }, [q.datos]);
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroCat, setFiltroCat] = useState(() => params.get('categoria') ?? '');
@@ -116,15 +134,31 @@ export default function ProductosAdminPage() {
   const [modoVista, setModoVista] = useState<ModoVistaAdmin>('tarjetas');
   const [pagina, setPagina] = useState(1);
 
-  // Visor rápido de fotografía a pantalla completa
-  const [fotoAmpliada, setFotoAmpliada] = useState<{ url: string; titulo: string; subtitulo: string } | null>(null);
+  // Selección múltiple de cuadros para cambio rápido de precios
+  const [seleccionados, setSeleccionados] = useState<Set<number>>(new Set());
+  const [precioRapidoBarra, setPrecioRapidoBarra] = useState('');
+  const [aplicandoBarra, setAplicandoBarra] = useState(false);
 
-  // Modal crear/editar
+  // Modal de precios masivos (por categoría o por selección)
+  const [modalPrecios, setModalPrecios] = useState<{
+    abierto: boolean;
+    modo: 'categoria' | 'seleccion';
+    catId: string;
+  }>({ abierto: false, modo: 'categoria', catId: '' });
+
+  // Visor rápido de fotografías a pantalla completa (soporta múltiples fotos)
+  const [galeriaAmpliada, setGaleriaAmpliada] = useState<{
+    urls: string[];
+    indice: number;
+    titulo: string;
+    subtitulo: string;
+  } | null>(null);
+
+  // Modal crear/editar con soporte para múltiples imágenes
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Producto | null>(null);
   const [form, setForm] = useState<FormEstado>(FORM_INICIAL);
-  const [archivo, setArchivo] = useState<File | null>(null);
-  const [quitarImagen, setQuitarImagen] = useState(false);
+  const [imagenesForm, setImagenesForm] = useState<ItemImagenAdmin[]>([]);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -132,10 +166,9 @@ export default function ProductosAdminPage() {
   const [confirmarBorrar, setConfirmarBorrar] = useState<{ producto: Producto; consultas: number } | null>(null);
   const [procesandoId, setProcesandoId] = useState<number | null>(null);
 
-  const categorias = q.datos?.categorias ?? [];
+  const categorias = listaCategorias;
   const mapaCat = useMemo(() => new Map(categorias.map((c) => [c.id_categoria, c])), [categorias]);
 
-  // Sincroniza ?categoria= y ?nuevo=1 desde enlaces externos
   useEffect(() => {
     const catUrl = params.get('categoria');
     if (catUrl !== null && catUrl !== filtroCat) {
@@ -150,20 +183,27 @@ export default function ProductosAdminPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, categorias.length]);
 
-  // Bloqueo de scroll y tecla Escape cuando se amplía una foto
   useEffect(() => {
-    if (!fotoAmpliada) return;
+    if (!galeriaAmpliada) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFotoAmpliada(null);
+      if (e.key === 'Escape') setGaleriaAmpliada(null);
+      if (e.key === 'ArrowRight') {
+        setGaleriaAmpliada((g) => (g ? { ...g, indice: (g.indice + 1) % g.urls.length } : null));
+      }
+      if (e.key === 'ArrowLeft') {
+        setGaleriaAmpliada((g) =>
+          g ? { ...g, indice: (g.indice - 1 + g.urls.length) % g.urls.length } : null,
+        );
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [fotoAmpliada]);
+  }, [galeriaAmpliada]);
 
   function cambiarFiltroCategoria(idCat: string) {
     setFiltroCat(idCat);
@@ -173,7 +213,21 @@ export default function ProductosAdminPage() {
     setParams(sig, { replace: true });
   }
 
+  function liberarUrlsLocales(items: ItemImagenAdmin[]) {
+    for (const item of items) {
+      if (item.tipo === 'nueva') URL.revokeObjectURL(item.urlVista);
+    }
+  }
+
+  function cerrarModalProducto() {
+    if (guardando) return;
+    liberarUrlsLocales(imagenesForm);
+    setImagenesForm([]);
+    setModalAbierto(false);
+  }
+
   function abrirCrear(idCatPreseleccionada: string = filtroCat, cats: Categoria[] = categorias) {
+    liberarUrlsLocales(imagenesForm);
     setEditando(null);
     const idInicial =
       idCatPreseleccionada && cats.some((c) => String(c.id_categoria) === idCatPreseleccionada)
@@ -185,13 +239,13 @@ export default function ProductosAdminPage() {
       ...FORM_INICIAL,
       id_categoria: idInicial,
     });
-    setArchivo(null);
-    setQuitarImagen(false);
+    setImagenesForm([]);
     setErrorForm(null);
     setModalAbierto(true);
   }
 
   function abrirEditar(p: Producto) {
+    liberarUrlsLocales(imagenesForm);
     setEditando(p);
     setForm({
       nombre: p.nombre,
@@ -201,8 +255,14 @@ export default function ProductosAdminPage() {
       destacado: p.destacado,
       estado: p.estado,
     });
-    setArchivo(null);
-    setQuitarImagen(false);
+    const urlsActuales = obtenerImagenesProducto(p.imagen_url);
+    setImagenesForm(
+      urlsActuales.map((u) => ({
+        id: idUnico(),
+        tipo: 'existente',
+        urlVista: u,
+      })),
+    );
     setErrorForm(null);
     setModalAbierto(true);
   }
@@ -225,21 +285,28 @@ export default function ProductosAdminPage() {
     }
 
     setGuardando(true);
-    let subidaNueva: { url: string; ruta: string } | null = null;
-    const urlAnterior = editando?.imagen_url ?? null;
+    const recienSubidas: string[] = [];
+    const urlsPrevias = editando ? obtenerImagenesProducto(editando.imagen_url) : [];
 
     try {
-      let imagenUrl = quitarImagen ? null : urlAnterior;
-      if (archivo) {
-        subidaNueva = await subirImagenPublica(archivo, 'productos');
-        imagenUrl = subidaNueva.url;
+      const urlsFinales: string[] = [];
+      for (const item of imagenesForm) {
+        if (item.tipo === 'existente') {
+          urlsFinales.push(item.urlVista);
+        } else if (item.archivo) {
+          const res = await subirImagenPublica(item.archivo, 'productos');
+          recienSubidas.push(res.url);
+          urlsFinales.push(res.url);
+        }
       }
+
+      const imagenSerializada = serializarImagenesProducto(urlsFinales);
 
       const payload: ProductoInput = {
         nombre,
         id_categoria: idCat,
         descripcion: form.descripcion.trim() || null,
-        imagen_url: imagenUrl,
+        imagen_url: imagenSerializada,
         precio_especial: precioEspecial,
         destacado: form.destacado,
         estado: form.estado,
@@ -247,8 +314,11 @@ export default function ProductosAdminPage() {
 
       if (editando) {
         const actualizado = await actualizarProducto(editando.id_producto, payload);
-        if ((subidaNueva || quitarImagen) && urlAnterior && urlAnterior !== imagenUrl) {
-          await eliminarImagenPublica(urlAnterior);
+        // Elimina del bucket solo las fotos anteriores que ya no siguen en la galería del producto
+        const conservadas = new Set(urlsFinales);
+        const obsoletas = urlsPrevias.filter((u) => !conservadas.has(u));
+        if (obsoletas.length > 0) {
+          await eliminarImagenPublica(obsoletas.join('\n'));
         }
         setListaProductos((prev) =>
           prev.map((item) => (item.id_producto === actualizado.id_producto ? actualizado : item)),
@@ -260,10 +330,14 @@ export default function ProductosAdminPage() {
         mostrar('Cuadro registrado correctamente.', 'exito');
       }
 
+      liberarUrlsLocales(imagenesForm);
+      setImagenesForm([]);
       setModalAbierto(false);
       recargarCatalogoPublico();
     } catch (err) {
-      if (subidaNueva) await eliminarImagenPublica(subidaNueva.url);
+      if (recienSubidas.length > 0) {
+        await eliminarImagenPublica(recienSubidas.join('\n'));
+      }
       setErrorForm(mensajeError(err));
     } finally {
       setGuardando(false);
@@ -286,6 +360,39 @@ export default function ProductosAdminPage() {
     }
   }
 
+  async function aplicarPrecioDesdeBarra(nuevoPrecio: number | null) {
+    const ids = [...seleccionados];
+    if (ids.length === 0 || aplicandoBarra) return;
+    setAplicandoBarra(true);
+    try {
+      const actualizados = await actualizarPrecioProductosEnLote(ids, nuevoPrecio);
+      const mapaAct = new Map(actualizados.map((p) => [p.id_producto, p]));
+      setListaProductos((prev) => prev.map((p) => mapaAct.get(p.id_producto) ?? p));
+      recargarCatalogoPublico();
+      setPrecioRapidoBarra('');
+      setSeleccionados(new Set());
+      mostrar(
+        nuevoPrecio === null
+          ? `${ids.length} cuadro(s) volvieron al precio base de su categoría.`
+          : `Precio actualizado a ${formatearBsAdmin(nuevoPrecio)} en ${ids.length} cuadro(s).`,
+        'exito',
+      );
+    } catch (err) {
+      mostrar(mensajeError(err), 'error');
+    } finally {
+      setAplicandoBarra(false);
+    }
+  }
+
+  function alternarSeleccion(id: number) {
+    setSeleccionados((prev) => {
+      const sig = new Set(prev);
+      if (sig.has(id)) sig.delete(id);
+      else sig.add(id);
+      return sig;
+    });
+  }
+
   async function solicitarEliminar(p: Producto) {
     setProcesandoId(p.id_producto);
     try {
@@ -306,6 +413,11 @@ export default function ProductosAdminPage() {
       await eliminarProducto(producto.id_producto);
       if (producto.imagen_url) await eliminarImagenPublica(producto.imagen_url);
       setListaProductos((prev) => prev.filter((item) => item.id_producto !== producto.id_producto));
+      setSeleccionados((prev) => {
+        const sig = new Set(prev);
+        sig.delete(producto.id_producto);
+        return sig;
+      });
       recargarCatalogoPublico();
       mostrar('Producto eliminado definitivamente.', 'exito');
       setConfirmarBorrar(null);
@@ -316,7 +428,6 @@ export default function ProductosAdminPage() {
     }
   }
 
-  // Contadores globales y por categoría para orientarse de un vistazo
   const resumen = useMemo(() => {
     const porCat = new Map<number, number>();
     let activos = 0;
@@ -385,37 +496,58 @@ export default function ProductosAdminPage() {
   const catActivaFiltro = filtroCat ? mapaCat.get(Number(filtroCat)) : undefined;
   const catSeleccionadaForm = mapaCat.get(Number(form.id_categoria));
   const hayFiltrosActivos = Boolean(busqueda.trim() || filtroCat || filtroEstado !== 'todos');
+  const todosVisiblesMarcados =
+    visibles.length > 0 && visibles.every((p) => seleccionados.has(p.id_producto));
+
+  function alternarTodosVisibles() {
+    setSeleccionados((prev) => {
+      const sig = new Set(prev);
+      if (todosVisiblesMarcados) {
+        visibles.forEach((p) => sig.delete(p.id_producto));
+      } else {
+        visibles.forEach((p) => sig.add(p.id_producto));
+      }
+      return sig;
+    });
+  }
 
   function renderTarjetaProducto(p: Producto) {
     const cat = mapaCat.get(p.id_categoria) ?? null;
     const precio = calcularPrecio(p, cat);
     const ocupado = procesandoId === p.id_producto;
     const estiloCat = estiloBadgeCategoria(cat?.nombre);
+    const fotos = obtenerImagenesProducto(p.imagen_url);
+    const marcado = seleccionados.has(p.id_producto);
 
     return (
       <article
         key={p.id_producto}
         className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-all duration-200 hover:shadow-md ${
-          p.estado ? 'border-stone-200/90' : 'border-dashed border-stone-300 bg-stone-50/70 opacity-85'
+          marcado
+            ? 'border-oro ring-2 ring-oro/35'
+            : p.estado
+              ? 'border-stone-200/90'
+              : 'border-dashed border-stone-300 bg-stone-50/70 opacity-85'
         }`}
       >
-        {/* Fotografía grande para identificar el cuadro al instante */}
+        {/* Fotografía grande con selector múltiple y contador de fotos */}
         <div className="relative aspect-[4/3] overflow-hidden bg-stone-900/5">
-          {p.imagen_url ? (
+          {fotos.length > 0 ? (
             <button
               type="button"
               onClick={() =>
-                setFotoAmpliada({
-                  url: p.imagen_url!,
+                setGaleriaAmpliada({
+                  urls: fotos,
+                  indice: 0,
                   titulo: `#${p.id_producto} · ${p.nombre}`,
                   subtitulo: `${cat?.nombre ?? 'Sin categoría'} · ${formatearBsAdmin(precio)}`,
                 })
               }
               className="group/foto relative block size-full cursor-zoom-in text-left"
-              title="Clic para ver la fotografía en grande"
+              title="Clic para ver fotografías en grande"
             >
               <Imagen
-                src={p.imagen_url}
+                src={fotos[0]}
                 alt={p.nombre}
                 etiquetaTemporal={false}
                 className="size-full transition duration-500 group-hover/foto:scale-105"
@@ -428,19 +560,40 @@ export default function ProductosAdminPage() {
             <Imagen src={null} alt={p.nombre} etiquetaTemporal={false} className="size-full" />
           )}
 
-          {/* Código # e indicador de estado arriba a la izquierda */}
-          <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="rounded-lg bg-tinta/85 px-2 py-0.5 text-xs font-bold text-white backdrop-blur">
+          {/* Casilla de selección + Código # + estado */}
+          <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => alternarSeleccion(p.id_producto)}
+              title={marcado ? 'Quitar de la selección' : 'Seleccionar para cambio masivo de precio'}
+              aria-label={`Seleccionar ${p.nombre}`}
+              className={`grid size-7 place-items-center rounded-lg shadow-xs backdrop-blur transition active:scale-90 ${
+                marcado
+                  ? 'bg-oro text-white ring-1 ring-white/60'
+                  : 'bg-white/90 text-stone-700 hover:bg-white'
+              }`}
+            >
+              {marcado ? <CheckSquare className="size-4" /> : <Square className="size-4" />}
+            </button>
+
+            <span className="pointer-events-none rounded-lg bg-tinta/85 px-2 py-1 text-xs font-bold text-white backdrop-blur">
               #{p.id_producto}
             </span>
             {!p.estado && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-stone-800/90 px-2 py-0.5 text-[11px] font-semibold text-stone-200 backdrop-blur">
+              <span className="pointer-events-none inline-flex items-center gap-1 rounded-lg bg-stone-800/90 px-2 py-1 text-[11px] font-semibold text-stone-200 backdrop-blur">
                 <EyeOff className="size-3" /> Oculto
               </span>
             )}
           </div>
 
-          {/* Estrella rápida de Más vendido arriba a la derecha */}
+          {/* Contador si tiene más de 1 imagen */}
+          {fotos.length > 1 && (
+            <span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-0.5 text-[11px] font-semibold text-oro-claro backdrop-blur">
+              <Images className="size-3" /> {fotos.length} fotos
+            </span>
+          )}
+
+          {/* Estrella rápida de Más vendido */}
           <button
             type="button"
             disabled={ocupado}
@@ -492,7 +645,6 @@ export default function ProductosAdminPage() {
             </p>
           </div>
 
-          {/* Controles cómodos al pie de la tarjeta */}
           <div className="mt-4 space-y-2.5 border-t border-stone-100 pt-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className={`inline-flex items-center gap-1.5 font-medium ${p.estado ? 'text-emerald-700' : 'text-stone-500'}`}>
@@ -553,17 +705,29 @@ export default function ProductosAdminPage() {
   }
 
   return (
-    <div>
+    <div className={seleccionados.size > 0 ? 'pb-28' : ''}>
       <EncabezadoAdmin
         titulo="Mis cuadros publicados"
-        texto="Visualiza las fotos en grande, sepáralos por categoría, márcalos en «Más vendidos» o edítalos en un clic."
+        texto="Sube varias fotos por cuadro (con giro y recorte), sepáralos por categoría o cambia precios en bloque."
         acciones={
-          <Boton
-            icono={<Plus className="size-4" />}
-            onClick={() => abrirCrear(filtroCat)}
-          >
-            {catActivaFiltro ? `Nuevo en ${catActivaFiltro.nombre}` : 'Registrar cuadro'}
-          </Boton>
+          <>
+            <Boton
+              variante="secundario"
+              icono={<DollarSign className="size-4 text-oro-oscuro" />}
+              onClick={() =>
+                setModalPrecios({
+                  abierto: true,
+                  modo: seleccionados.size > 0 ? 'seleccion' : 'categoria',
+                  catId: filtroCat,
+                })
+              }
+            >
+              Cambiar precios
+            </Boton>
+            <Boton icono={<Plus className="size-4" />} onClick={() => abrirCrear(filtroCat)}>
+              {catActivaFiltro ? `Nuevo en ${catActivaFiltro.nombre}` : 'Registrar cuadro'}
+            </Boton>
+          </>
         }
       />
 
@@ -574,7 +738,6 @@ export default function ProductosAdminPage() {
             1. Separar o filtrar por categoría
           </p>
 
-          {/* Selector de modo de visualización */}
           <div className="inline-flex rounded-xl bg-stone-100 p-1" role="group" aria-label="Modo de vista">
             <button
               type="button"
@@ -609,7 +772,6 @@ export default function ProductosAdminPage() {
           </div>
         </div>
 
-        {/* Pestañas de categorías */}
         <div className="sin-barra flex gap-2 overflow-x-auto pb-0.5">
           <button
             type="button"
@@ -656,7 +818,7 @@ export default function ProductosAdminPage() {
         </div>
       </div>
 
-      {/* Barra de búsqueda, filtro rápido de estado y orden */}
+      {/* Barra de búsqueda, filtro rápido de estado, orden y selección rápida */}
       <div className="tarjeta mb-5 space-y-3 p-3.5 sm:p-4">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -698,7 +860,6 @@ export default function ProductosAdminPage() {
           </div>
         </div>
 
-        {/* Chips rápidos de estado */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="sin-barra flex gap-1.5 overflow-x-auto">
             {(
@@ -725,11 +886,26 @@ export default function ProductosAdminPage() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-stone-500">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
+            {visibles.length > 0 && (
+              <button
+                type="button"
+                onClick={alternarTodosVisibles}
+                className="inline-flex items-center gap-1.5 font-semibold text-tinta-2 hover:text-oro-oscuro"
+              >
+                {todosVisiblesMarcados ? (
+                  <CheckSquare className="size-3.5 text-oro-oscuro" />
+                ) : (
+                  <Square className="size-3.5" />
+                )}
+                <span>{todosVisiblesMarcados ? 'Desmarcar visibles' : 'Seleccionar visibles'}</span>
+              </button>
+            )}
+
             <span>
-              Mostrando <strong className="text-tinta">{filtrados.length}</strong>{' '}
-              {filtrados.length === 1 ? 'cuadro' : 'cuadros'}
+              Mostrando <strong className="text-tinta">{filtrados.length}</strong>
             </span>
+
             {hayFiltrosActivos && (
               <button
                 type="button"
@@ -775,7 +951,6 @@ export default function ProductosAdminPage() {
           />
         </div>
       ) : modoVista === 'categorias' ? (
-        /* VISTA SEPARADA POR SECCIONES DE CATEGORÍA */
         <div className="space-y-8">
           {categorias.map((c) => {
             const productosDeCat = filtrados.filter((p) => p.id_categoria === c.id_categoria);
@@ -806,14 +981,30 @@ export default function ProductosAdminPage() {
                     </p>
                   </div>
 
-                  <Boton
-                    variante="primario"
-                    tamano="sm"
-                    icono={<Plus className="size-4" />}
-                    onClick={() => abrirCrear(String(c.id_categoria))}
-                  >
-                    Agregar a {c.nombre}
-                  </Boton>
+                  <div className="flex flex-wrap gap-2">
+                    <Boton
+                      variante="secundario"
+                      tamano="sm"
+                      icono={<DollarSign className="size-3.5 text-oro-oscuro" />}
+                      onClick={() =>
+                        setModalPrecios({
+                          abierto: true,
+                          modo: 'categoria',
+                          catId: String(c.id_categoria),
+                        })
+                      }
+                    >
+                      Cambiar precio de {c.nombre}
+                    </Boton>
+                    <Boton
+                      variante="primario"
+                      tamano="sm"
+                      icono={<Plus className="size-4" />}
+                      onClick={() => abrirCrear(String(c.id_categoria))}
+                    >
+                      Agregar cuadro
+                    </Boton>
+                  </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -824,7 +1015,6 @@ export default function ProductosAdminPage() {
           })}
         </div>
       ) : modoVista === 'tarjetas' ? (
-        /* VISTA DE TARJETAS VISUALES GRANDES */
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibles.map((p) => renderTarjetaProducto(p))}
@@ -836,12 +1026,25 @@ export default function ProductosAdminPage() {
           )}
         </>
       ) : (
-        /* VISTA DE LISTA COMPACTA MEJORADA */
         <div className="tarjeta overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[780px] text-left text-sm">
               <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wider text-stone-500">
                 <tr>
+                  <th className="w-10 px-3 py-3 text-center">
+                    <button
+                      type="button"
+                      onClick={alternarTodosVisibles}
+                      aria-label="Seleccionar visibles"
+                      className="text-stone-500 hover:text-tinta"
+                    >
+                      {todosVisiblesMarcados ? (
+                        <CheckSquare className="size-4 text-oro-oscuro" />
+                      ) : (
+                        <Square className="size-4" />
+                      )}
+                    </button>
+                  </th>
                   <th className="px-4 py-3">Cuadro</th>
                   <th className="px-4 py-3">Categoría</th>
                   <th className="px-4 py-3">Precio</th>
@@ -856,25 +1059,50 @@ export default function ProductosAdminPage() {
                   const precio = calcularPrecio(p, cat);
                   const ocupado = procesandoId === p.id_producto;
                   const estiloCat = estiloBadgeCategoria(cat?.nombre);
+                  const fotos = obtenerImagenesProducto(p.imagen_url);
+                  const marcado = seleccionados.has(p.id_producto);
                   return (
-                    <tr key={p.id_producto} className={`hover:bg-stone-50/80 ${!p.estado ? 'bg-stone-50/50 opacity-80' : ''}`}>
+                    <tr
+                      key={p.id_producto}
+                      className={`hover:bg-stone-50/80 ${marcado ? 'bg-oro-claro/20' : !p.estado ? 'bg-stone-50/50 opacity-80' : ''}`}
+                    >
+                      <td className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => alternarSeleccion(p.id_producto)}
+                          aria-label={`Seleccionar ${p.nombre}`}
+                          className="text-stone-500 hover:text-tinta"
+                        >
+                          {marcado ? (
+                            <CheckSquare className="size-4.5 text-oro-oscuro" />
+                          ) : (
+                            <Square className="size-4.5" />
+                          )}
+                        </button>
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3.5">
                           <button
                             type="button"
-                            disabled={!p.imagen_url}
+                            disabled={fotos.length === 0}
                             onClick={() =>
-                              p.imagen_url &&
-                              setFotoAmpliada({
-                                url: p.imagen_url,
+                              fotos.length > 0 &&
+                              setGaleriaAmpliada({
+                                urls: fotos,
+                                indice: 0,
                                 titulo: `#${p.id_producto} · ${p.nombre}`,
                                 subtitulo: `${cat?.nombre ?? 'Sin categoría'} · ${formatearBsAdmin(precio)}`,
                               })
                             }
-                            className="size-16 shrink-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-100 disabled:cursor-default"
-                            title={p.imagen_url ? 'Clic para ampliar foto' : undefined}
+                            className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-100 disabled:cursor-default"
+                            title={fotos.length > 0 ? 'Clic para ampliar fotos' : undefined}
                           >
-                            <Imagen src={p.imagen_url} alt={p.nombre} className="size-full" etiquetaTemporal={false} />
+                            <Imagen src={fotos[0]} alt={p.nombre} className="size-full" etiquetaTemporal={false} />
+                            {fotos.length > 1 && (
+                              <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[10px] font-bold text-white">
+                                +{fotos.length - 1}
+                              </span>
+                            )}
                           </button>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -884,7 +1112,7 @@ export default function ProductosAdminPage() {
                               <p className="truncate font-semibold text-tinta">{p.nombre}</p>
                             </div>
                             <p className="mt-0.5 truncate text-xs text-stone-500">
-                              {p.descripcion ? recortar(p.descripcion, 65) : 'Sin descripción'}
+                              {p.descripcion ? recortar(p.descripcion, 60) : 'Sin descripción'}
                             </p>
                           </div>
                         </div>
@@ -960,15 +1188,100 @@ export default function ProductosAdminPage() {
         </div>
       )}
 
-      {/* Modal Crear / Editar con plantillas rápidas para 2D y 3D */}
+      {/* BARRA FLOTANTE RÁPIDA CUANDO HAY CUADROS SELECCIONADOS */}
+      {seleccionados.size > 0 && (
+        <div className="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-3xl animate-aparecer rounded-2xl border border-oro/40 bg-tinta/95 p-3 text-white shadow-2xl backdrop-blur sm:inset-x-6 sm:p-4 lg:left-70">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold sm:text-sm">
+                <span className="grid size-6 place-items-center rounded-full bg-oro text-xs font-bold text-white">
+                  {seleccionados.size}
+                </span>
+                {seleccionados.size === 1 ? 'cuadro seleccionado' : 'cuadros seleccionados'}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setSeleccionados(new Set())}
+                className="text-xs text-stone-300 hover:text-white sm:ml-2"
+              >
+                Limpiar
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const num = Number(precioRapidoBarra);
+                if (precioRapidoBarra.trim() === '' || Number.isNaN(num) || num < 0) {
+                  mostrar('Ingresa un precio válido en Bs.', 'error');
+                  return;
+                }
+                void aplicarPrecioDesdeBarra(Math.round(num * 100) / 100);
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <div className="flex items-center rounded-xl bg-white/12 px-2.5 ring-1 ring-white/20 focus-within:ring-oro">
+                <span className="text-xs font-semibold text-oro-claro">Bs.</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={precioRapidoBarra}
+                  disabled={aplicandoBarra}
+                  onChange={(e) => setPrecioRapidoBarra(e.target.value)}
+                  placeholder="Nuevo precio"
+                  className="h-9 w-28 bg-transparent px-2 text-sm font-semibold text-white placeholder:text-stone-400 focus:outline-none"
+                />
+              </div>
+
+              <Boton
+                type="submit"
+                variante="oro"
+                tamano="sm"
+                cargando={aplicandoBarra}
+              >
+                Aplicar precio
+              </Boton>
+
+              <button
+                type="button"
+                disabled={aplicandoBarra}
+                onClick={() => void aplicarPrecioDesdeBarra(null)}
+                className="h-9 rounded-full border border-white/20 px-3 text-xs font-semibold text-stone-200 transition hover:bg-white/10"
+                title="Quitar precio especial y usar el de su categoría"
+              >
+                Precio base
+              </button>
+
+              <button
+                type="button"
+                disabled={aplicandoBarra}
+                onClick={() =>
+                  setModalPrecios({
+                    abierto: true,
+                    modo: 'seleccion',
+                    catId: filtroCat,
+                  })
+                }
+                className="h-9 rounded-full border border-white/20 px-3 text-xs font-semibold text-oro-claro transition hover:bg-white/10"
+              >
+                +/- Ajustar
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Crear / Editar con Galería Múltiple + Recorte/Rotación */}
       <Modal
         abierto={modalAbierto}
-        onCerrar={() => !guardando && setModalAbierto(false)}
+        onCerrar={cerrarModalProducto}
         titulo={editando ? `Editar cuadro #${editando.id_producto}` : 'Registrar nuevo cuadro'}
         ancho="lg"
         pie={
           <>
-            <Boton variante="secundario" disabled={guardando} onClick={() => setModalAbierto(false)}>
+            <Boton variante="secundario" disabled={guardando} onClick={cerrarModalProducto}>
               Cancelar
             </Boton>
             <Boton type="submit" form="form-producto" cargando={guardando}>
@@ -1081,28 +1394,12 @@ export default function ProductosAdminPage() {
             />
           </div>
 
-          <div>
-            <SelectorImagen
-              etiqueta="Fotografía del cuadro"
-              archivo={archivo}
-              onCambio={(f) => {
-                setArchivo(f);
-                if (f) setQuitarImagen(false);
-              }}
-              urlActual={quitarImagen ? null : editando?.imagen_url}
-              disabled={guardando}
-              ayuda="JPEG, PNG o WEBP hasta 5 MB. Si subes una nueva foto, reemplaza automáticamente a la anterior."
-            />
-            {editando?.imagen_url && !archivo && !quitarImagen && (
-              <button
-                type="button"
-                onClick={() => setQuitarImagen(true)}
-                className="mt-2 text-xs font-medium text-red-600 hover:underline"
-              >
-                Quitar fotografía actual
-              </button>
-            )}
-          </div>
+          {/* Gestor de múltiples fotografías con recorte y rotación */}
+          <GestorImagenesProducto
+            items={imagenesForm}
+            onCambio={setImagenesForm}
+            disabled={guardando}
+          />
 
           <div className="grid gap-3 rounded-xl bg-stone-50 p-4 sm:grid-cols-2">
             <label className="flex items-center justify-between gap-3 text-sm font-medium">
@@ -1132,6 +1429,24 @@ export default function ProductosAdminPage() {
           )}
         </form>
       </Modal>
+
+      {/* Modal de cambio masivo de precios (por Categoría o varios productos) */}
+      <ModalPreciosMasivos
+        abierto={modalPrecios.abierto}
+        modoInicial={modalPrecios.modo}
+        categoriaInicialId={modalPrecios.catId}
+        idsSeleccionadosIniciales={[...seleccionados]}
+        categorias={categorias}
+        productos={listaProductos}
+        onCerrar={() => setModalPrecios((m) => ({ ...m, abierto: false }))}
+        onCompletado={(mensaje) => {
+          setModalPrecios((m) => ({ ...m, abierto: false }));
+          setSeleccionados(new Set());
+          q.recargar();
+          recargarCatalogoPublico();
+          mostrar(mensaje, 'exito');
+        }}
+      />
 
       {/* Modal confirmar desactivación / eliminación */}
       <Modal
@@ -1174,7 +1489,10 @@ export default function ProductosAdminPage() {
         {confirmarBorrar && (
           <div className="space-y-3 text-sm text-stone-600">
             <p>
-              Cuadro: <strong className="text-tinta">#{confirmarBorrar.producto.id_producto} · {confirmarBorrar.producto.nombre}</strong>
+              Cuadro:{' '}
+              <strong className="text-tinta">
+                #{confirmarBorrar.producto.id_producto} · {confirmarBorrar.producto.nombre}
+              </strong>
             </p>
             {confirmarBorrar.consultas > 0 ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
@@ -1192,31 +1510,74 @@ export default function ProductosAdminPage() {
         )}
       </Modal>
 
-      {/* Visor rápido de fotografía en grande para el administrador */}
-      {fotoAmpliada &&
+      {/* Visor rápido de galería en grande para el administrador */}
+      {galeriaAmpliada &&
         createPortal(
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={fotoAmpliada.titulo}
-            onClick={() => setFotoAmpliada(null)}
+            aria-label={galeriaAmpliada.titulo}
+            onClick={() => setGaleriaAmpliada(null)}
             className="fixed inset-0 z-[120] flex h-dvh w-screen flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
           >
             <button
               type="button"
-              onClick={() => setFotoAmpliada(null)}
+              onClick={() => setGaleriaAmpliada(null)}
               className="fixed right-4 top-4 z-[130] inline-flex h-10 items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-semibold text-white backdrop-blur hover:bg-white/25"
             >
               <X className="size-4" /> Cerrar
             </button>
-            <img
-              src={fotoAmpliada.url}
-              alt={fotoAmpliada.titulo}
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[80dvh] max-w-[94vw] rounded-xl object-contain shadow-2xl"
-            />
-            <p className="mt-3 text-center text-sm font-semibold text-white">{fotoAmpliada.titulo}</p>
-            <p className="text-center text-xs text-stone-300">{fotoAmpliada.subtitulo}</p>
+
+            <div className="relative flex items-center justify-center">
+              {galeriaAmpliada.urls.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setGaleriaAmpliada((g) =>
+                      g ? { ...g, indice: (g.indice - 1 + g.urls.length) % g.urls.length } : null,
+                    );
+                  }}
+                  aria-label="Foto anterior"
+                  className="mr-2 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25 sm:mr-4"
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              )}
+
+              <img
+                src={galeriaAmpliada.urls[galeriaAmpliada.indice]}
+                alt={galeriaAmpliada.titulo}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[76dvh] max-w-[80vw] rounded-xl object-contain shadow-2xl"
+              />
+
+              {galeriaAmpliada.urls.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setGaleriaAmpliada((g) =>
+                      g ? { ...g, indice: (g.indice + 1) % g.urls.length } : null,
+                    );
+                  }}
+                  aria-label="Foto siguiente"
+                  className="ml-2 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25 sm:ml-4"
+                >
+                  <ChevronRight className="size-5" />
+                </button>
+              )}
+            </div>
+
+            <p className="mt-3 text-center text-sm font-semibold text-white">
+              {galeriaAmpliada.titulo}
+              {galeriaAmpliada.urls.length > 1 && (
+                <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-xs">
+                  {galeriaAmpliada.indice + 1} / {galeriaAmpliada.urls.length}
+                </span>
+              )}
+            </p>
+            <p className="text-center text-xs text-stone-300">{galeriaAmpliada.subtitulo}</p>
           </div>,
           document.body,
         )}

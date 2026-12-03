@@ -99,3 +99,41 @@ export async function contarProductos(soloActivos = false): Promise<number> {
   if (error) throw error;
   return count ?? 0;
 }
+
+/**
+ * Actualiza el `precio_especial` de varios productos seleccionados en una sola petición.
+ * Usa `null` para que vuelvan a heredar el precio base de su categoría.
+ */
+export async function actualizarPrecioProductosEnLote(
+  idsProducto: number[],
+  precioEspecial: number | null,
+): Promise<Producto[]> {
+  if (idsProducto.length === 0) return [];
+  const { data, error } = await supabase
+    .from('productos')
+    .update({
+      precio_especial: precioEspecial,
+      fecha_actualizacion: new Date().toISOString(),
+    })
+    .in('id_producto', idsProducto)
+    .select(COLUMNAS);
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}
+
+/**
+ * Limpia los precios especiales individuales de todos los productos de una categoría
+ * para que todos adopten el `precio_base` actualizado de su categoría.
+ */
+export async function limpiarPreciosEspecialesDeCategoria(idCategoria: number): Promise<Producto[]> {
+  const { data, error } = await supabase
+    .from('productos')
+    .update({
+      precio_especial: null,
+      fecha_actualizacion: new Date().toISOString(),
+    })
+    .eq('id_categoria', idCategoria)
+    .select(COLUMNAS);
+  if (error) throw error;
+  return (data ?? []) as Producto[];
+}

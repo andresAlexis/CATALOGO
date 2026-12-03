@@ -90,7 +90,11 @@ export async function onRequestGet(context: {
       prod.descripcion?.trim() ||
         `${nombreCat ? `${nombreCat} · ` : ''}Código #${prod.id_producto} · Consulta directa por WhatsApp.`,
     );
-    const imagenOg = escaparHtml(prod.imagen_url || `${urlActual.origin}/logo-avg.png`);
+    const primeraImagen = (prod.imagen_url || '')
+      .split(/\r?\n/)
+      .map((u) => u.trim())
+      .find(Boolean);
+    const imagenOg = escaparHtml(primeraImagen || `${urlActual.origin}/logo-avg.png`);
     const urlCanonica = escaparHtml(urlActual.href);
 
     let html = await baseHtmlRes.text();

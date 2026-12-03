@@ -21,6 +21,7 @@ import { useTituloPagina } from '@/hooks/useTituloPagina';
 import { listarDestacados } from '@/services/productos';
 import { conPrecio } from '@/utils/price';
 import { esCategoriaPersonalizada } from '@/utils/format';
+import { imagenPrincipalProducto } from '@/utils/imagenesProducto';
 import { clasesBoton } from '@/components/ui/Boton';
 import { EstadoError, EstadoVacio, Esqueleto } from '@/components/ui/Estados';
 import { Revelar } from '@/components/ui/Revelar';
@@ -95,25 +96,30 @@ export default function InicioPage() {
     );
 
     const lista: MuestraDecorativa[] = [];
-    if (fotos3D[0]?.imagen_url) {
-      lista.push({ id: `p-${fotos3D[0].id_producto}`, imagen: fotos3D[0].imagen_url, etiqueta: 'Relieve 3D con luz LED', acento: 'ambar' });
+    const f3d0 = imagenPrincipalProducto(fotos3D[0]?.imagen_url);
+    const f2d0 = imagenPrincipalProducto(fotos2D[0]?.imagen_url);
+    const f3d1 = imagenPrincipalProducto(fotos3D[1]?.imagen_url);
+    const f2d1 = imagenPrincipalProducto(fotos2D[1]?.imagen_url);
+
+    if (f3d0) {
+      lista.push({ id: `p-${fotos3D[0].id_producto}`, imagen: f3d0, etiqueta: 'Relieve 3D con luz LED', acento: 'ambar' });
     } else {
       lista.push(MUESTRAS_BASE[0]);
     }
 
-    if (fotos2D[0]?.imagen_url) {
-      lista.push({ id: `p-${fotos2D[0].id_producto}`, imagen: fotos2D[0].imagen_url, etiqueta: 'Cuadros 2D con vidrio', acento: 'esmeralda' });
+    if (f2d0) {
+      lista.push({ id: `p-${fotos2D[0].id_producto}`, imagen: f2d0, etiqueta: 'Cuadros 2D con vidrio', acento: 'esmeralda' });
     } else {
       lista.push(MUESTRAS_BASE[1]);
     }
 
     lista.push(MUESTRAS_BASE[2]);
 
-    if (fotos3D[1]?.imagen_url) {
-      lista.push({ id: `p-${fotos3D[1].id_producto}`, imagen: fotos3D[1].imagen_url, etiqueta: 'Detalles hechos a mano', acento: 'ambar' });
+    if (f3d1) {
+      lista.push({ id: `p-${fotos3D[1].id_producto}`, imagen: f3d1, etiqueta: 'Detalles hechos a mano', acento: 'ambar' });
     }
-    if (fotos2D[1]?.imagen_url) {
-      lista.push({ id: `p-${fotos2D[1].id_producto}`, imagen: fotos2D[1].imagen_url, etiqueta: 'Marcos en madera MDF', acento: 'esmeralda' });
+    if (f2d1) {
+      lista.push({ id: `p-${fotos2D[1].id_producto}`, imagen: f2d1, etiqueta: 'Marcos en madera MDF', acento: 'esmeralda' });
     }
 
     return lista;

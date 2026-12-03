@@ -74,11 +74,15 @@ export function rutaDeUrlPublica(url: string | null): string | null {
   return decodeURIComponent(url.slice(i + marcador.length).split('?')[0]);
 }
 
-/** Elimina una imagen pública anterior. Los fallos no interrumpen el flujo. */
+/** Elimina una o varias imágenes públicas (acepta una URL simple o múltiples separadas por salto de línea). */
 export async function eliminarImagenPublica(url: string | null): Promise<boolean> {
-  const ruta = rutaDeUrlPublica(url);
-  if (!ruta) return false;
-  const { error } = await supabase.storage.from(BUCKET_PRODUCTOS).remove([ruta]);
+  if (!url) return false;
+  const candidatos = url
+    .split(/\r?\n/)
+    .map((u) => rutaDeUrlPublica(u.trim()))
+    .filter((r): r is string => Boolean(r));
+  if (candidatos.length === 0) return false;
+  const { error } = await supabase.storage.from(BUCKET_PRODUCTOS).remove(candidatos);
   if (error) {
     console.warn('No se pudo eliminar la imagen anterior:', error.message);
     return false;
