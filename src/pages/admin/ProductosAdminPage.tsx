@@ -55,6 +55,7 @@ import {
   GestorImagenesProducto,
   type ItemImagenAdmin,
 } from '@/components/admin/GestorImagenesProducto';
+import { ImportadorLoteNuevo3D } from '@/components/admin/ImportadorLoteNuevo3D';
 import { ModalPreciosMasivos } from '@/components/admin/ModalPreciosMasivos';
 import type { Categoria, Producto, ProductoInput } from '@/types';
 
@@ -729,6 +730,16 @@ export default function ProductosAdminPage() {
             </Boton>
           </>
         }
+      />
+
+      <ImportadorLoteNuevo3D
+        categorias={categorias}
+        productosActuales={listaProductos}
+        onCompletado={() => {
+          q.recargar();
+          recargarCatalogoPublico();
+          mostrar('Los 5 nuevos Cuadros 3D fueron publicados exitosamente.', 'exito');
+        }}
       />
 
       {/* Pestañas visuales por categoría con contadores */}
