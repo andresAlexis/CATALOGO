@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { aplicarTituloLimpioProducto, REEMPLAZOS_TITULOS_EXACTOS } from '@/utils/titulosProducto';
 import type { Producto, ProductoInput } from '@/types';
 
 const COLUMNAS =
@@ -12,7 +13,7 @@ export async function listarProductosActivos(): Promise<Producto[]> {
     .eq('estado', true)
     .order('fecha_creacion', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as Producto[];
+  return ((data ?? []) as Producto[]).map(aplicarTituloLimpioProducto);
 }
 
 export async function listarDestacados(limite?: number): Promise<Producto[]> {
@@ -26,7 +27,7 @@ export async function listarDestacados(limite?: number): Promise<Producto[]> {
   if (limite) q = q.limit(limite);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as Producto[];
+  return ((data ?? []) as Producto[]).map(aplicarTituloLimpioProducto);
 }
 
 export async function obtenerProductoActivo(id: number): Promise<Producto | null> {
@@ -37,7 +38,7 @@ export async function obtenerProductoActivo(id: number): Promise<Producto | null
     .eq('estado', true)
     .maybeSingle();
   if (error) throw error;
-  return (data as Producto) ?? null;
+  return data ? aplicarTituloLimpioProducto(data as Producto) : null;
 }
 
 /* ---------- Relacionados ---------- */
@@ -52,7 +53,7 @@ export async function listarRelacionados(idCategoria: number, excluir: number, l
     .order('destacado', { ascending: false })
     .limit(limite);
   if (error) throw error;
-  return (data ?? []) as Producto[];
+  return ((data ?? []) as Producto[]).map(aplicarTituloLimpioProducto);
 }
 
 /* ---------- Administración (protegida por RLS + es_administrador) ---------- */
@@ -63,7 +64,7 @@ export async function listarProductosAdmin(): Promise<Producto[]> {
     .select(COLUMNAS)
     .order('fecha_creacion', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as Producto[];
+  return ((data ?? []) as Producto[]).map(aplicarTituloLimpioProducto);
 }
 
 export async function crearProducto(input: ProductoInput): Promise<Producto> {
@@ -136,4 +137,28 @@ export async function limpiarPreciosEspecialesDeCategoria(idCategoria: number): 
     .select(COLUMNAS);
   if (error) throw error;
   return (data ?? []) as Producto[];
+}
+
+/**
+ * Sincroniza de forma permanente en la base de datos los títulos que aún conserven
+ * los nombres antiguos con «Cuadro 3D / Cuadro 2D / Cuadrito» cuando el administrador entra al panel.
+ */
+export async function sincronizarTitulosLimpiosEnBD(): Promise<number> {
+  const { data, error } = await supabase.from('productos').select('id_producto, nombre');
+  if (error || !data) return 0;
+  const pendientes = (data as { id_producto: number; nombre: string }[]).filter((p) =>
+    Boolean(REEMPLAZOS_TITULOS_EXACTOS[p.nombre.trim()]),
+  );
+  if (pendientes.length === 0) return 0;
+
+  await Promise.all(
+    pendientes.map((p) => {
+      const nuevoNombre = REEMPLAZOS_TITULOS_EXACTOS[p.nombre.trim()];
+      return supabase
+        .from('productos')
+        .update({ nombre: nuevoNombre, fecha_actualizacion: new Date().toISOString() })
+        .eq('id_producto', p.id_producto);
+    }),
+  );
+  return pendientes.length;
 }

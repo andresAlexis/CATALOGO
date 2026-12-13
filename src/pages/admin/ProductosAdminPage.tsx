@@ -55,7 +55,6 @@ import {
   GestorImagenesProducto,
   type ItemImagenAdmin,
 } from '@/components/admin/GestorImagenesProducto';
-import { ImportadorLoteNuevo3D } from '@/components/admin/ImportadorLoteNuevo3D';
 import { ModalPreciosMasivos } from '@/components/admin/ModalPreciosMasivos';
 import type { Categoria, Producto, ProductoInput } from '@/types';
 
@@ -732,16 +731,6 @@ export default function ProductosAdminPage() {
         }
       />
 
-      <ImportadorLoteNuevo3D
-        categorias={categorias}
-        productosActuales={listaProductos}
-        onCompletado={() => {
-          q.recargar();
-          recargarCatalogoPublico();
-          mostrar('Los 5 nuevos Cuadros 3D fueron publicados exitosamente.', 'exito');
-        }}
-      />
-
       {/* Pestañas visuales por categoría con contadores */}
       <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1311,7 +1300,7 @@ export default function ProductosAdminPage() {
                 maxLength={140}
                 value={form.nombre}
                 onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-                placeholder="Ej.: Cuadro 3D Profesión Derecho"
+                placeholder="Ej.: Temática Spider-Man o Profesión Derecho"
                 disabled={guardando}
                 required
               />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -14,8 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCatalogo } from '@/contexts/CatalogoContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useToast } from '@/contexts/ToastContext';
+import { sincronizarTitulosLimpiosEnBD } from '@/services/productos';
 import { LogoMarca } from '@/components/ui/LogoMarca';
 
 const MENU = [
@@ -30,17 +32,34 @@ const MENU = [
 
 export function AdminLayout() {
   const { session, perfil, logout } = useAuth();
+  const { recargar: recargarCatalogo } = useCatalogo();
   const { config } = useConfig();
   const { mostrar } = useToast();
   const navegar = useNavigate();
   const loc = useLocation();
   const [abierto, setAbierto] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const titulosSincronizados = useRef(false);
 
   useEffect(() => setAbierto(false), [loc.pathname]);
   useEffect(() => {
     document.title = `Panel | ${config.nombre_comercial}`;
   }, [config.nombre_comercial, loc.pathname]);
+
+  useEffect(() => {
+    if (titulosSincronizados.current || !session) return;
+    titulosSincronizados.current = true;
+    sincronizarTitulosLimpiosEnBD()
+      .then((actualizados) => {
+        if (actualizados > 0) {
+          recargarCatalogo();
+          mostrar(`Se renovaron ${actualizados} títulos del catálogo (sin «Cuadro 2D/3D»).`, 'exito');
+        }
+      })
+      .catch(() => {
+        // Ignora silenciosamente si ya estaban actualizados
+      });
+  }, [session, recargarCatalogo, mostrar]);
 
   async function salir() {
     setSaliendo(true);

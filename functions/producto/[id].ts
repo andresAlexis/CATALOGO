@@ -85,7 +85,8 @@ export async function onRequestGet(context: {
     }
 
     const textoPrecio = precioFinal && Number(precioFinal) > 0 ? `Bs. ${Number(precioFinal)}` : 'A cotizar';
-    const tituloOg = escaparHtml(`${prod.nombre} (${textoPrecio}) | ${marca}`);
+    const nombreLimpio = prod.nombre.trim().replace(/^cuadros?\s+(?:3d|2d)\s+(?:de\s+)?/i, '').trim() || prod.nombre;
+    const tituloOg = escaparHtml(`${nombreLimpio} (${textoPrecio}) | ${marca}`);
     const descOg = escaparHtml(
       prod.descripcion?.trim() ||
         `${nombreCat ? `${nombreCat} · ` : ''}Código #${prod.id_producto} · Consulta directa por WhatsApp.`,
