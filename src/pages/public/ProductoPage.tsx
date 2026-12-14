@@ -417,15 +417,19 @@ export default function ProductoPage() {
           <h2 className="mb-4 text-lg font-semibold sm:mb-6 sm:text-2xl">
             Más en {producto.categoria?.nombre}
           </h2>
-          <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+          <div className="columns-1 sm:columns-2 sm:gap-6 lg:columns-4">
             {relacionados.map((p, i) => (
-              <TarjetaProducto
+              <div
                 key={p.id_producto}
-                producto={p}
-                indice={i}
-                onConsultar={consultar}
-                consultando={enviandoId === p.id_producto}
-              />
+                className="mb-3.5 inline-block w-full break-inside-avoid align-top sm:mb-6"
+              >
+                <TarjetaProducto
+                  producto={p}
+                  indice={i}
+                  onConsultar={consultar}
+                  consultando={enviandoId === p.id_producto}
+                />
+              </div>
             ))}
           </div>
         </section>

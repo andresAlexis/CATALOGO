@@ -482,15 +482,19 @@ export default function InicioPage() {
             />
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+              <div className="columns-1 sm:columns-2 sm:gap-6 lg:columns-3">
                 {vendidosFiltrados.slice(0, visiblesVendidos).map((p, i) => (
-                  <TarjetaMasVendido
+                  <div
                     key={p.id_producto}
-                    producto={p}
-                    indice={i % PASO_VENDIDOS}
-                    onConsultar={consultar}
-                    consultando={enviandoId === p.id_producto}
-                  />
+                    className="mb-4 inline-block w-full break-inside-avoid align-top sm:mb-6"
+                  >
+                    <TarjetaMasVendido
+                      producto={p}
+                      indice={i % PASO_VENDIDOS}
+                      onConsultar={consultar}
+                      consultando={enviandoId === p.id_producto}
+                    />
+                  </div>
                 ))}
               </div>
 

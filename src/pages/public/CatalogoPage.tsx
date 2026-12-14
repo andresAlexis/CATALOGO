@@ -147,8 +147,8 @@ export default function CatalogoPage() {
 
   const clasesGrilla =
     modoMovil === 'horizontal'
-      ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4'
-      : 'grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4';
+      ? 'columns-1 sm:columns-2 sm:gap-6 lg:columns-3 xl:columns-4'
+      : 'columns-2 gap-3 sm:columns-2 sm:gap-6 lg:columns-3 xl:columns-4';
 
   return (
     <div className="contenedor py-4 sm:py-8 lg:py-12">
@@ -317,7 +317,9 @@ export default function CatalogoPage() {
       ) : cargando ? (
         <div className={clasesGrilla}>
           {Array.from({ length: 6 }).map((_, i) => (
-            <EsqueletoProducto key={i} modoMovil={modoMovil} />
+            <div key={i} className="mb-3 inline-block w-full break-inside-avoid align-top sm:mb-6">
+              <EsqueletoProducto modoMovil={modoMovil} />
+            </div>
           ))}
         </div>
       ) : filtrados.length === 0 ? (
@@ -364,14 +366,18 @@ export default function CatalogoPage() {
 
           <div className={clasesGrilla}>
             {filtrados.slice(0, visibles).map((p, i) => (
-              <TarjetaProducto
+              <div
                 key={p.id_producto}
-                producto={p}
-                indice={i % POR_PAGINA}
-                modoMovil={modoMovil}
-                onConsultar={consultar}
-                consultando={enviandoId === p.id_producto}
-              />
+                className="mb-3.5 inline-block w-full break-inside-avoid align-top sm:mb-6"
+              >
+                <TarjetaProducto
+                  producto={p}
+                  indice={i % POR_PAGINA}
+                  modoMovil={modoMovil}
+                  onConsultar={consultar}
+                  consultando={enviandoId === p.id_producto}
+                />
+              </div>
             ))}
           </div>
 

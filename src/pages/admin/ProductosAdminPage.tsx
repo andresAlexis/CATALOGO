@@ -14,11 +14,13 @@ import {
   Images,
   LayoutGrid,
   List,
+  Loader2,
   Maximize2,
   Pencil,
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Star,
   Trash2,
@@ -29,6 +31,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useAsync } from '@/hooks/useAsync';
 import { listarCategoriasAdmin } from '@/services/categorias';
 import { contarConsultasDeProducto } from '@/services/consultas';
+import { ErrorConfiguracionIA, generarTextoCuadroConIA } from '@/services/ia';
 import {
   actualizarPrecioProductosEnLote,
   actualizarProducto,
@@ -161,6 +164,8 @@ export default function ProductosAdminPage() {
   const [imagenesForm, setImagenesForm] = useState<ItemImagenAdmin[]>([]);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [generandoIA, setGenerandoIA] = useState<'todo' | 'descripcion' | 'titulo' | null>(null);
+  const [faltaClaveIA, setFaltaClaveIA] = useState(false);
 
   // Modal eliminar / desactivar
   const [confirmarBorrar, setConfirmarBorrar] = useState<{ producto: Producto; consultas: number } | null>(null);
@@ -241,6 +246,7 @@ export default function ProductosAdminPage() {
     });
     setImagenesForm([]);
     setErrorForm(null);
+    setFaltaClaveIA(false);
     setModalAbierto(true);
   }
 
@@ -264,7 +270,59 @@ export default function ProductosAdminPage() {
       })),
     );
     setErrorForm(null);
+    setFaltaClaveIA(false);
     setModalAbierto(true);
+  }
+
+  async function autogenerarConIA(alcance: 'todo' | 'descripcion' | 'titulo') {
+    if (generandoIA || guardando) return;
+    if (imagenesForm.length === 0) {
+      setErrorForm('Primero sube al menos una fotografía del cuadro para generar con IA.');
+      return;
+    }
+
+    setErrorForm(null);
+    setFaltaClaveIA(false);
+    setGenerandoIA(alcance);
+
+    try {
+      const catNombre = mapaCat.get(Number(form.id_categoria))?.nombre ?? 'Cuadros decorativos';
+      const resultado = await generarTextoCuadroConIA({
+        imagenes: imagenesForm,
+        nombreCategoria: catNombre,
+        tituloActual: alcance === 'descripcion' ? form.nombre : '',
+      });
+
+      setForm((f) => {
+        const nuevoTitulo =
+          alcance === 'titulo'
+            ? resultado.titulo || f.nombre
+            : alcance === 'todo'
+              ? f.nombre.trim() || resultado.titulo
+              : f.nombre;
+        const nuevaDesc =
+          alcance === 'titulo' ? f.descripcion : resultado.descripcionCompleta || f.descripcion;
+        return {
+          ...f,
+          nombre: nuevoTitulo,
+          descripcion: nuevaDesc,
+        };
+      });
+
+      mostrar(
+        alcance === 'titulo'
+          ? 'Título sugerido con IA listo.'
+          : 'Texto generado con IA según la foto. Puedes ajustarlo si deseas.',
+        'exito',
+      );
+    } catch (err) {
+      if (err instanceof ErrorConfiguracionIA && err.codigo === 'FALTA_API_KEY') {
+        setFaltaClaveIA(true);
+      }
+      setErrorForm((err as Error).message);
+    } finally {
+      setGenerandoIA(null);
+    }
   }
 
   async function guardar(ev: FormEvent) {
@@ -530,8 +588,8 @@ export default function ProductosAdminPage() {
               : 'border-dashed border-stone-300 bg-stone-50/70 opacity-85'
         }`}
       >
-        {/* Fotografía grande con selector múltiple y contador de fotos */}
-        <div className="relative aspect-[4/3] overflow-hidden bg-stone-900/5">
+        {/* Fotografía grande y completa (horizontal o vertical sin recortar bordes) */}
+        <div className="relative aspect-[11/10] overflow-hidden bg-stone-900/5">
           {fotos.length > 0 ? (
             <button
               type="button"
@@ -550,7 +608,8 @@ export default function ProductosAdminPage() {
                 src={fotos[0]}
                 alt={p.nombre}
                 etiquetaTemporal={false}
-                className="size-full transition duration-500 group-hover/foto:scale-105"
+                ajuste="completo"
+                className="size-full transition duration-500 group-hover/foto:scale-[1.03]"
               />
               <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white opacity-90 backdrop-blur transition group-hover/foto:bg-black/85 sm:opacity-0 sm:group-hover/foto:opacity-100">
                 <Maximize2 className="size-3" /> Ver grande
@@ -1097,7 +1156,7 @@ export default function ProductosAdminPage() {
                             className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-100 disabled:cursor-default"
                             title={fotos.length > 0 ? 'Clic para ampliar fotos' : undefined}
                           >
-                            <Imagen src={fotos[0]} alt={p.nombre} className="size-full" etiquetaTemporal={false} />
+                            <Imagen src={fotos[0]} alt={p.nombre} ajuste="completo" className="size-full" etiquetaTemporal={false} />
                             {fotos.length > 1 && (
                               <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[10px] font-bold text-white">
                                 +{fotos.length - 1}
@@ -1291,20 +1350,8 @@ export default function ProductosAdminPage() {
         }
       >
         <form id="form-producto" onSubmit={guardar} className="space-y-4">
+          {/* 1. Categoría y Fotografías primero para que la IA pueda ver la imagen */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="prod-nombre" className="etiqueta">Nombre del cuadro *</label>
-              <input
-                id="prod-nombre"
-                className="campo"
-                maxLength={140}
-                value={form.nombre}
-                onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-                placeholder="Ej.: Temática Spider-Man o Profesión Derecho"
-                disabled={guardando}
-                required
-              />
-            </div>
             <div>
               <label htmlFor="prod-cat" className="etiqueta">Categoría *</label>
               <select
@@ -1312,7 +1359,7 @@ export default function ProductosAdminPage() {
                 className="campo"
                 value={form.id_categoria}
                 onChange={(e) => setForm((f) => ({ ...f, id_categoria: e.target.value }))}
-                disabled={guardando}
+                disabled={guardando || Boolean(generandoIA)}
                 required
               >
                 <option value="">Selecciona…</option>
@@ -1323,34 +1370,158 @@ export default function ProductosAdminPage() {
                 ))}
               </select>
             </div>
+
+            <div>
+              <label htmlFor="prod-precio" className="etiqueta">Precio especial en Bs. (opcional)</label>
+              <input
+                id="prod-precio"
+                type="number"
+                min="0"
+                step="0.5"
+                className="campo"
+                value={form.precio_especial}
+                onChange={(e) => setForm((f) => ({ ...f, precio_especial: e.target.value }))}
+                placeholder={
+                  catSeleccionadaForm
+                    ? `Vacío = ${formatearBsAdmin(catSeleccionadaForm.precio_base)}`
+                    : 'Vacío = usar precio base'
+                }
+                disabled={guardando}
+              />
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="prod-precio" className="etiqueta">Precio especial en Bs. (opcional)</label>
-            <input
-              id="prod-precio"
-              type="number"
-              min="0"
-              step="0.5"
-              className="campo"
-              value={form.precio_especial}
-              onChange={(e) => setForm((f) => ({ ...f, precio_especial: e.target.value }))}
-              placeholder={
-                catSeleccionadaForm
-                  ? `Vacío = usar precio base de ${catSeleccionadaForm.nombre} (${formatearBsAdmin(catSeleccionadaForm.precio_base)})`
-                  : 'Vacío = usar precio base de la categoría'
+          {/* 2. Gestor de múltiples fotografías con recorte y rotación */}
+          <GestorImagenesProducto
+            items={imagenesForm}
+            onCambio={setImagenesForm}
+            disabled={guardando || Boolean(generandoIA)}
+          />
+
+          {/* 3. Asistente opcional de IA según la foto subida */}
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-oro/35 bg-gradient-to-r from-ambar-claro/55 via-white to-coral-claro/40 p-3.5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-oro to-coral text-white shadow-2xs">
+                <Sparkles className="size-4" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-tinta sm:text-sm">
+                  Asistente con IA (opcional)
+                </p>
+                <p className="text-[11px] leading-snug text-stone-600 sm:text-xs">
+                  Puedes escribir el título y la descripción manualmente, o generarlos con 1 clic a partir de la foto.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={guardando || Boolean(generandoIA) || imagenesForm.length === 0}
+              onClick={() => void autogenerarConIA('todo')}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-tinta via-stone-800 to-tinta px-4 text-xs font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+              title={
+                imagenesForm.length === 0
+                  ? 'Sube primero una fotografía para activar la IA'
+                  : 'Analizar fotografía con Gemini y redactar textos'
               }
-              disabled={guardando}
-            />
-            <p className="mt-1 text-xs text-stone-500">
-              Déjalo vacío si este cuadro cuesta el precio normal de su categoría.
-            </p>
+            >
+              {generandoIA === 'todo' ? (
+                <>
+                  <Loader2 className="size-4 animate-spin text-oro-claro" />
+                  <span>Analizando foto…</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-4 text-oro-claro" />
+                  <span>
+                    {form.nombre.trim()
+                      ? 'Generar descripción con IA'
+                      : 'Generar título y descripción'}
+                  </span>
+                </>
+              )}
+            </button>
           </div>
 
+          {faltaClaveIA && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+              <p className="font-semibold">Cómo activar la IA gratis en 1 minuto:</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                <li>
+                  Abre{' '}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-oro-oscuro underline"
+                  >
+                    Google AI Studio (aistudio.google.com/apikey)
+                  </a>{' '}
+                  y pulsa <strong>Create API key</strong> (es gratis, sin tarjeta).
+                </li>
+                <li>
+                  Pega esa clave en tu archivo <code>.env</code> en la línea{' '}
+                  <code>GEMINI_API_KEY=tu_clave</code> y guarda el archivo.
+                </li>
+                <li>Vuelve a pulsar el botón de IA aquí mismo (no necesitas reiniciar nada).</li>
+              </ol>
+            </div>
+          )}
+
+          {/* 4. Nombre del cuadro (manual o con botón de sugerir título) */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="prod-nombre" className="text-sm font-medium text-tinta-2">
+                Nombre del cuadro *
+              </label>
+              {imagenesForm.length > 0 && (
+                <button
+                  type="button"
+                  disabled={guardando || Boolean(generandoIA)}
+                  onClick={() => void autogenerarConIA('titulo')}
+                  className="inline-flex items-center gap-1 rounded-full bg-oro-claro/60 px-2.5 py-0.5 text-xs font-semibold text-oro-oscuro transition hover:bg-oro hover:text-white disabled:opacity-50"
+                >
+                  {generandoIA === 'titulo' ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-3" />
+                  )}
+                  <span>{form.nombre.trim() ? 'Sugerir otro título con IA' : 'Sugerir título con IA'}</span>
+                </button>
+              )}
+            </div>
+            <input
+              id="prod-nombre"
+              className="campo"
+              maxLength={140}
+              value={form.nombre}
+              onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
+              placeholder="Ej.: Temática Spider-Man o Profesión Derecho"
+              disabled={guardando}
+              required
+            />
+          </div>
+
+          {/* 5. Descripción (manual, con plantillas rápidas o generada por IA) */}
           <div>
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="prod-desc" className="text-sm font-medium text-tinta-2">Descripción</label>
               <div className="flex flex-wrap gap-1.5">
+                {imagenesForm.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={guardando || Boolean(generandoIA)}
+                    onClick={() => void autogenerarConIA('descripcion')}
+                    className="inline-flex items-center gap-1 rounded-full bg-coral-claro px-2.5 py-0.5 text-xs font-semibold text-coral-oscuro transition hover:bg-coral hover:text-white disabled:opacity-50"
+                  >
+                    {generandoIA === 'descripcion' ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="size-3" />
+                    )}
+                    <span>Generar descripción según foto</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={guardando}
@@ -1364,7 +1535,7 @@ export default function ProductosAdminPage() {
                   }}
                   className="rounded-full bg-esmeralda-claro px-2.5 py-0.5 text-xs font-semibold text-esmeralda-oscuro hover:bg-esmeralda/20"
                 >
-                  + Ficha 2D (25×34 MDF)
+                  + Ficha 2D
                 </button>
                 <button
                   type="button"
@@ -1379,7 +1550,7 @@ export default function ProductosAdminPage() {
                   }}
                   className="rounded-full bg-ambar-claro px-2.5 py-0.5 text-xs font-semibold text-oro-oscuro hover:bg-ambar/30"
                 >
-                  + Ficha 3D (Relieve + LED)
+                  + Ficha 3D
                 </button>
               </div>
             </div>
@@ -1389,17 +1560,10 @@ export default function ProductosAdminPage() {
               maxLength={1200}
               value={form.descripcion}
               onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
-              placeholder="Materiales, estilo, medidas sugeridas, acabados…"
+              placeholder="Escribe manualmente la descripción o pulsa «Generar con IA» arriba tras subir la foto…"
               disabled={guardando}
             />
           </div>
-
-          {/* Gestor de múltiples fotografías con recorte y rotación */}
-          <GestorImagenesProducto
-            items={imagenesForm}
-            onCambio={setImagenesForm}
-            disabled={guardando}
-          />
 
           <div className="grid gap-3 rounded-xl bg-stone-50 p-4 sm:grid-cols-2">
             <label className="flex items-center justify-between gap-3 text-sm font-medium">

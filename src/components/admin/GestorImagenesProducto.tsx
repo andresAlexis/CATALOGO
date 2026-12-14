@@ -155,8 +155,14 @@ export function GestorImagenesProducto({ items, onCambio, disabled }: Props) {
                 <div className="relative aspect-square overflow-hidden bg-stone-100">
                   <img
                     src={item.urlVista}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-35 blur-lg"
+                  />
+                  <img
+                    src={item.urlVista}
                     alt={`Foto ${idx + 1}`}
-                    className="size-full object-cover"
+                    className="relative z-10 size-full object-contain p-1.5 drop-shadow-sm"
                   />
 
                   {esPortada ? (

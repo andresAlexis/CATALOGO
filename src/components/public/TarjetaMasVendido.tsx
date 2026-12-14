@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, Heart, Images } from 'lucide-react';
-import { Imagen } from '@/components/ui/Imagen';
+import { Imagen, obtenerOrientacionCacheada, type OrientacionImagen } from '@/components/ui/Imagen';
 import { IconoWhatsApp } from '@/components/ui/IconoWhatsApp';
 import { useFavoritos } from '@/hooks/useFavoritos';
 import { formatearBs } from '@/utils/format';
@@ -21,9 +22,19 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
   const es3D = (producto.categoria?.nombre ?? '').toLowerCase().includes('3d');
   const cantidadFotos = obtenerImagenesProducto(producto.imagen_url).length;
 
+  const [orientacion, setOrientacion] = useState<OrientacionImagen>(
+    () => obtenerOrientacionCacheada(producto.imagen_url) ?? 'vertical',
+  );
+
+  // Ficha lateral en móvil para todos: miniatura completa a la izquierda (más ancha si el cuadro es echado).
+  const usarLateralMovil = true;
+  const anchoMiniatura = orientacion === 'horizontal' ? 'w-[150px]' : 'w-[112px]';
+
   return (
     <article
-      className="group relative flex animate-aparecer flex-row items-stretch overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-oro/25 transition-all duration-300 hover:shadow-marco hover:ring-oro/55 active:scale-[0.99] sm:flex-col sm:rounded-3xl sm:hover:-translate-y-1.5"
+      className={`group relative flex animate-aparecer overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-oro/25 transition-all duration-300 hover:shadow-marco hover:ring-oro/55 active:scale-[0.99] sm:flex-col sm:rounded-3xl sm:hover:-translate-y-1.5 ${
+        usarLateralMovil ? 'flex-row items-center' : 'flex-col'
+      }`}
       style={{ animationDelay: `${Math.min(indice, 8) * 60}ms` }}
     >
       {/* Filete superior multicolor artesanal */}
@@ -32,19 +43,29 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
         className="pointer-events-none absolute inset-x-4 top-0 z-10 h-[2.5px] bg-gradient-to-r from-esmeralda/70 via-oro to-coral/70 opacity-85 transition duration-300 group-hover:inset-x-0 group-hover:opacity-100"
       />
 
-      {/* Fotografía con brillo al pasar y botón de favorito */}
-      <div className="relative m-2.5 w-[116px] shrink-0 overflow-hidden rounded-xl bg-stone-100 sm:m-0 sm:w-full sm:rounded-none">
-        <Link to={enlace} aria-label={`Ver ${producto.nombre}`} className="brillo-foto block h-full w-full">
+      {/* Fotografía en su proporción real sin recortar bordes */}
+      <div
+        className={`relative shrink-0 overflow-hidden bg-stone-100 sm:m-0 sm:w-full sm:rounded-none ${
+          usarLateralMovil ? `m-2.5 ${anchoMiniatura} rounded-xl` : 'w-full'
+        }`}
+      >
+        <Link to={enlace} aria-label={`Ver ${producto.nombre}`} className="brillo-foto block w-full">
           <Imagen
             src={producto.imagen_url}
             alt={producto.nombre}
             etiquetaTemporal={false}
-            className="h-full min-h-[122px] w-full transition duration-700 ease-out group-hover:scale-106 sm:aspect-[4/5] sm:min-h-0"
+            ajuste="natural"
+            onOrientacion={setOrientacion}
+            className="transition duration-700 ease-out group-hover:scale-[1.03]"
           />
         </Link>
 
-        {/* Insignia flotante en tablet/escritorio */}
-        <span className="pointer-events-none absolute left-3.5 top-3.5 hidden items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur sm:inline-flex">
+        {/* Insignia flotante */}
+        <span
+          className={`pointer-events-none absolute left-3 top-3 items-center gap-1 rounded-full bg-tinta/85 px-2.5 py-1 text-[11px] font-semibold text-oro-claro backdrop-blur ${
+            usarLateralMovil ? 'hidden sm:inline-flex' : 'inline-flex'
+          }`}
+        >
           <Award className="size-3.5 text-ambar" /> Más vendido
         </span>
 
@@ -57,7 +78,7 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
           className={`absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full backdrop-blur-md transition-all duration-200 active:scale-90 sm:right-3 sm:top-3 sm:size-8 ${
             gustado
               ? 'bg-coral text-white shadow-sm'
-              : 'bg-black/35 text-white/90 hover:bg-white hover:text-coral'
+              : 'bg-black/40 text-white/90 hover:bg-white hover:text-coral'
           }`}
         >
           <Heart className={`size-3.5 sm:size-4 ${gustado ? 'fill-current animate-latido' : ''}`} />
@@ -71,12 +92,18 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
       </div>
 
       {/* Detalle comercial */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between py-3 pr-3.5 pl-1 sm:gap-2 sm:p-5">
+      <div
+        className={`flex min-w-0 flex-1 flex-col justify-between self-stretch sm:gap-2 sm:p-5 ${
+          usarLateralMovil ? 'py-3 pr-3.5 pl-1' : 'p-4'
+        }`}
+      >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-ambar-claro px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-oro-oscuro ring-1 ring-oro/25 sm:hidden">
-              <Award className="size-3" /> Top
-            </span>
+            {usarLateralMovil && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-ambar-claro px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-oro-oscuro ring-1 ring-oro/25 sm:hidden">
+                <Award className="size-3" /> Top
+              </span>
+            )}
             {producto.categoria && (
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider sm:text-[11px] ${
@@ -90,7 +117,7 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
             )}
           </div>
 
-          <h3 className="mt-1.5 line-clamp-1 font-display text-base font-semibold leading-snug text-tinta transition-colors group-hover:text-oro-oscuro sm:line-clamp-2 sm:text-lg">
+          <h3 className="mt-1.5 line-clamp-2 font-display text-base font-semibold leading-snug text-tinta transition-colors group-hover:text-oro-oscuro sm:text-lg">
             <Link to={enlace}>{producto.nombre}</Link>
           </h3>
 
@@ -101,7 +128,7 @@ export function TarjetaMasVendido({ producto, onConsultar, consultando, indice =
           )}
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5 sm:mt-auto sm:pt-3">
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5 sm:mt-3 sm:pt-3">
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-stone-400">Precio</span>
             <p className="whitespace-nowrap text-base font-bold leading-tight text-tinta sm:text-lg">

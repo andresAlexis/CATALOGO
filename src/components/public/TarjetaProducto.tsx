@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Images, Star } from 'lucide-react';
-import { Imagen } from '@/components/ui/Imagen';
+import { Imagen, obtenerOrientacionCacheada, type OrientacionImagen } from '@/components/ui/Imagen';
 import { IconoWhatsApp } from '@/components/ui/IconoWhatsApp';
 import { useFavoritos } from '@/hooks/useFavoritos';
 import { formatearBs } from '@/utils/format';
@@ -25,49 +26,58 @@ export function TarjetaProducto({
   modoMovil = 'horizontal',
 }: Props) {
   const enlace = `/producto/${producto.id_producto}`;
-  const esHorizontalMovil = modoMovil === 'horizontal';
   const { esFavorito, alternarFavorito } = useFavoritos();
   const gustado = esFavorito(producto.id_producto);
   const es3D = (producto.categoria?.nombre ?? '').toLowerCase().includes('3d');
   const cantidadFotos = obtenerImagenesProducto(producto.imagen_url).length;
+
+  const [orientacion, setOrientacion] = useState<OrientacionImagen>(
+    () => obtenerOrientacionCacheada(producto.imagen_url) ?? 'vertical',
+  );
+
+  // En vista lista móvil todas las fichas son iguales: miniatura a la izquierda + texto a la derecha.
+  // La miniatura cambia de forma según la foto: parada (angosta y alta) o echada (más ancha y baja),
+  // mostrando siempre el cuadro completo sin recortes.
+  const usarLateralMovil = modoMovil === 'horizontal';
+  const anchoMiniatura = orientacion === 'horizontal' ? 'w-[150px]' : 'w-[112px]';
 
   return (
     <article
       className={`group flex animate-aparecer overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-stone-200/85 transition-all duration-300 hover:shadow-marco ${
         es3D ? 'hover:ring-ambar/55' : 'hover:ring-esmeralda/45'
       } active:scale-[0.99] sm:flex-col sm:hover:-translate-y-1 ${
-        esHorizontalMovil ? 'flex-row items-stretch' : 'flex-col'
+        usarLateralMovil ? 'flex-row items-center' : 'flex-col'
       }`}
       style={{ animationDelay: `${Math.min(indice, 8) * 40}ms` }}
     >
-      {/* Miniatura con brillo diagonal y botón de favorito */}
+      {/* Fotografía al 100 % en su proporción natural (sin recortar bordes) */}
       <div
         className={`relative shrink-0 overflow-hidden bg-stone-100 sm:m-0 sm:w-full sm:rounded-none ${
-          esHorizontalMovil ? 'm-2.5 w-[116px] rounded-xl' : 'w-full'
+          usarLateralMovil ? `m-2.5 ${anchoMiniatura} rounded-xl` : 'w-full'
         }`}
       >
-        <Link to={enlace} aria-label={`Ver ${producto.nombre}`} className="brillo-foto block h-full w-full">
+        <Link to={enlace} aria-label={`Ver ${producto.nombre}`} className="brillo-foto block w-full">
           <Imagen
             src={producto.imagen_url}
             alt={producto.nombre}
             etiquetaTemporal={false}
-            className={`w-full transition duration-700 ease-out group-hover:scale-106 sm:aspect-[4/5] sm:min-h-0 ${
-              esHorizontalMovil ? 'h-full min-h-[120px]' : 'aspect-square'
-            }`}
+            ajuste="natural"
+            onOrientacion={setOrientacion}
+            className="transition duration-700 ease-out group-hover:scale-[1.03]"
           />
         </Link>
 
         {producto.destacado && (
           <span
             className={`pointer-events-none absolute inline-flex items-center gap-1 rounded-full bg-tinta/85 font-semibold text-oro-claro backdrop-blur sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[11px] ${
-              esHorizontalMovil
+              usarLateralMovil
                 ? 'left-2 top-2 p-1 text-[10px]'
-                : 'left-2.5 top-2.5 px-2 py-0.5 text-[10px]'
+                : 'left-2.5 top-2.5 px-2.5 py-0.5 text-[10px]'
             }`}
             title="Producto destacado"
           >
             <Star className="size-3 fill-current text-ambar" />
-            <span className={esHorizontalMovil ? 'hidden sm:inline' : 'inline'}>Destacado</span>
+            <span className={usarLateralMovil ? 'hidden sm:inline' : 'inline'}>Destacado</span>
           </span>
         )}
 
@@ -79,7 +89,7 @@ export function TarjetaProducto({
           className={`absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-full backdrop-blur-md transition-all duration-200 active:scale-90 sm:right-3 sm:top-3 sm:size-8 ${
             gustado
               ? 'bg-coral text-white shadow-sm'
-              : 'bg-black/35 text-white/90 hover:bg-white hover:text-coral'
+              : 'bg-black/40 text-white/90 hover:bg-white hover:text-coral'
           }`}
         >
           <Heart className={`size-3.5 sm:size-4 ${gustado ? 'fill-current animate-latido' : ''}`} />
@@ -94,8 +104,8 @@ export function TarjetaProducto({
 
       {/* Información y acción */}
       <div
-        className={`flex min-w-0 flex-1 flex-col justify-between sm:gap-2 sm:p-5 ${
-          esHorizontalMovil ? 'p-3.5' : 'p-3'
+        className={`flex min-w-0 flex-1 flex-col justify-between self-stretch sm:gap-2 sm:p-5 ${
+          usarLateralMovil ? 'p-3.5' : 'p-3'
         }`}
       >
         <div className="min-w-0">
@@ -112,7 +122,9 @@ export function TarjetaProducto({
           )}
           <h3
             className={`mt-1 font-display font-semibold leading-snug text-tinta transition-colors group-hover:text-oro-oscuro sm:text-lg ${
-              esHorizontalMovil ? 'line-clamp-1 text-base sm:line-clamp-2' : 'line-clamp-1 text-sm'
+              modoMovil === 'horizontal'
+                ? 'line-clamp-2 text-base'
+                : 'line-clamp-2 text-sm'
             }`}
           >
             <Link to={enlace}>{producto.nombre}</Link>
@@ -120,7 +132,7 @@ export function TarjetaProducto({
           {producto.descripcion && (
             <p
               className={`mt-1 text-xs leading-relaxed text-stone-500 sm:line-clamp-2 sm:text-sm ${
-                esHorizontalMovil ? 'line-clamp-2' : 'hidden sm:block'
+                modoMovil === 'horizontal' ? 'line-clamp-2' : 'hidden sm:block'
               }`}
             >
               {producto.descripcion}
@@ -129,8 +141,10 @@ export function TarjetaProducto({
         </div>
 
         <div
-          className={`mt-2.5 flex items-center justify-between gap-2 sm:mt-auto sm:border-0 sm:pt-3 ${
-            esHorizontalMovil ? 'border-t border-stone-100 pt-2.5' : 'flex-wrap pt-2'
+          className={`mt-2.5 flex items-center justify-between gap-2 sm:mt-3 sm:border-t sm:border-stone-100 sm:pt-3 ${
+            modoMovil === 'horizontal'
+              ? 'border-t border-stone-100 pt-2.5'
+              : 'flex-wrap pt-2'
           }`}
         >
           <p className="whitespace-nowrap text-base font-bold text-tinta sm:text-lg">
@@ -141,7 +155,7 @@ export function TarjetaProducto({
             onClick={() => onConsultar(producto)}
             disabled={consultando}
             className={`boton-destello inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-whatsapp to-emerald-600 font-semibold text-white shadow-xs shadow-whatsapp/25 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-95 disabled:opacity-60 sm:h-10 sm:px-4 sm:text-sm ${
-              esHorizontalMovil ? 'h-9 px-3.5 text-xs' : 'h-8 w-full px-3 text-xs sm:w-auto'
+              modoMovil === 'horizontal' ? 'h-9 px-3.5 text-xs' : 'h-8 w-full px-3 text-xs sm:w-auto'
             }`}
           >
             <IconoWhatsApp className="size-3.5 sm:size-4" />
@@ -162,8 +176,8 @@ export function EsqueletoProducto({ modoMovil = 'horizontal' }: { modoMovil?: Mo
       }`}
     >
       <div
-        className={`animate-pulse bg-stone-200/70 sm:aspect-[4/5] sm:w-full ${
-          esHorizontalMovil ? 'h-[136px] w-[118px] shrink-0 sm:h-auto' : 'aspect-square w-full'
+        className={`animate-pulse bg-stone-200/70 sm:aspect-[4/3] sm:w-full ${
+          esHorizontalMovil ? 'h-[140px] w-[126px] shrink-0 sm:h-auto' : 'aspect-[4/4] w-full'
         }`}
       />
       <div className="flex flex-1 flex-col justify-between space-y-2.5 p-3.5 sm:p-5">
